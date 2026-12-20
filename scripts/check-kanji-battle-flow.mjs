@@ -1,0 +1,336 @@
+// 漢字の陣を、本物の TrainingManager・InputEngine・SaveManager とつないで通しで確かめる(ブラウザなし)。
+// 画面(DOM)は何でも受けとる代役、時計はこの中で進める。KanjiBattleView は記録するだけの代役。
+//   node scripts/check-kanji-battle-flow.mjs
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const scripts = [...fs.readFileSync(path.join(root, "index.html"), "utf8").matchAll(/<script src="([^"]+)"/g)].map((match) => match[1]);
+let realView;
+const plain = (value) => JSON.parse(JSON.stringify(value));
+let tests = 0;
+function test(name, fn) { fn(); tests += 1; console.log(`OK ${name}`); }
+
+function world(options = {}) {
+  let now = 1_000_000;
+  let nextTimer = 1;
+  const timers = [];
+  const values = new Map();
+  const handlers = {};
+  const elements = new Map();
+  const fakeElement = (id) => ({
+    id, hidden: false, innerHTML: "", textContent: "", dataset: {}, style: { setProperty() {} }, offsetWidth: 0, offsetParent: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, removeAttribute() {}, addEventListener() {},
+    querySelector: () => null, querySelectorAll: () => [], replaceChildren() {}, appendChild() {}, remove() {}, focus() {}, closest: () => null
+  });
+  class FakeDate extends Date { constructor(...args) { super(...(args.length ? args : [Date.UTC(2026, 11, 18, 3) + (now - 1_000_000)])); } static now() { return Date.UTC(2026, 11, 18, 3) + (now - 1_000_000); } }
+  const document = {
+    addEventListener(type, fn) { (handlers[type] = handlers[type] || []).push(fn); },
+    getElementById(id) {
+      if (!elements.has(id)) { const element = fakeElement(id); if (["menuOverlay", "resultOverlay", "imeOverlay"].includes(id)) element.hidden = true; elements.set(id, element); }
+      return elements.get(id);
+    },
+    querySelectorAll: () => [], body: { appendChild() {} }, activeElement: null,
+    // 結果画面の <h2> を取りだす parseResultBody のための、ごく小さな template の代役
+    createElement(tag) {
+      if (tag !== "template") return fakeElement("x");
+      const template = { html: "", get innerHTML() { return this.html; }, set innerHTML(value) { this.html = String(value); } };
+      template.content = { querySelector: (selector) => {
+        const match = selector === "h2" ? /<h2[^>]*>([\s\S]*?)<\/h2>/.exec(template.html) : null;
+        return match ? { textContent: match[1].replace(/<[^>]+>/g, ""), remove() { template.html = template.html.replace(match[0], ""); } } : null;
+      } };
+      return template;
+    }
+  };
+  const setTimer = (fn, delay, every) => { const id = nextTimer++; timers.push({ id, at: now + Math.max(0, delay || 0), fn, every }); return id; };
+  const clear = (id) => { const index = timers.findIndex((timer) => timer.id === id); if (index >= 0) timers.splice(index, 1); };
+  const noop = () => {};
+  const context = vm.createContext({ console, TextEncoder, Date: FakeDate, document, performance: { now: () => now },
+    localStorage: { getItem: (key) => values.get(key) || null, setItem: (key, value) => { values.set(key, value); }, removeItem: (key) => values.delete(key) },
+    setTimeout: (fn, delay) => setTimer(fn, delay), clearTimeout: clear, setInterval: (fn, delay) => setTimer(fn, delay, delay), clearInterval: clear,
+    addEventListener: noop, alert: noop });
+  context.window = context; context.globalThis = context;
+  const warnings = [];
+  context.console = { log: console.log, error: console.error, warn: (...args) => warnings.push(args.map(String).join(" ")) };
+  for (const file of scripts) vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), context, { filename: file });
+  const shown = { menus: [] };
+  // main.js の NindaApp は const で宣言されているので、同じオブジェクトの関数を差しかえる
+  Object.assign(context.NindaApp, { showScreen() {}, closeMenuModal() {}, renderHome() {}, openMenuModal(menu) { shown.menus.push(menu); }, openJissenMenu() {} });
+  const view = { log: [], events: [], renders: [], clocks: [], mounted: 0, unmounted: 0, opts: null, last: null,
+    mount(rootElement, opts) { this.mounted += 1; this.opts = opts; }, render(props) { this.last = plain(props); this.renders.push(this.last); this.log.push({ call: "render", questionId: this.last.prompt.questionId }); },
+    renderClock(clock) { this.clocks.push(plain(clock)); }, play(event) { this.events.push(plain(event)); this.log.push({ call: "play", questionId: event.questionId, type: event.type }); }, unmount() { this.unmounted += 1; } };
+  realView = context.KanjiBattleView;                       // index.html が読みこんだ本物(js/kanji-battle-view.js)
+  delete context.KanjiBattleView;                           // このファイルの試験では、記録するだけの代役か「なし」にさしかえる
+  if (options.view === "real") context.KanjiBattleView = realView;
+  else if (options.view !== false) context.KanjiBattleView = view;
+  const advance = (ms) => {
+    const target = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= target).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+      if (!due) break;
+      now = Math.max(now, due.at);
+      if (due.every) due.at += due.every; else timers.splice(timers.indexOf(due), 1);
+      due.fn();
+    }
+    now = target;
+  };
+  const press = (key) => {
+    const event = { key, keyCode: key.toUpperCase().charCodeAt(0), ctrlKey: false, altKey: false, metaKey: false, repeat: false, isComposing: false, defaultPrevented: false,
+      target: { closest: () => null }, preventDefault() { this.defaultPrevented = true; }, stopImmediatePropagation() {} };
+    for (const handler of handlers.keydown || []) handler(event);
+  };
+  context.SaveManager.create("テスト", "kyu10");
+  if (options.dan !== false) context.SaveManager.update((save) => { save.dan = options.dan || "genin"; });
+  return { context, view, advance, press, shown, warnings, elements, save: () => context.SaveManager.ensure(),
+    now: () => now, result: () => elements.get("resultModalMount") ? elements.get("resultModalMount").innerHTML : "" };
+}
+
+// いまの問題の読み・ローマ字(ビューに渡された props から)
+const questionOf = (w) => w.context.KanjiBattleWords.byId(w.view.last.prompt.questionId);
+const romajiOf = (w) => w.context.InputEngine.preferredRomaji(questionOf(w).reading);
+function typeWord(w, until) {
+  const keys = romajiOf(w).split("");
+  keys.slice(0, until === undefined ? keys.length : until).forEach((key) => w.press(key));
+  return keys.length;
+}
+const nextWord = (w) => w.advance(150);
+const events = (w, type) => w.view.events.filter((event) => event.type === type);
+const props = (w) => w.view.last;
+
+test("いりぐち: 実戦の間・修行メニューにあり、けいこは最初から、実戦は下忍から", () => {
+  const w = world({ dan: false });
+  assert.ok(w.context.RANK_DATA.jissenMenu.some((menu) => menu.kind === "battle" && menu.unlockDan === "genin"));
+  w.context.KanjiBattleManager.open();
+  const menu = w.shown.menus.at(-1);
+  assert.deepEqual(plain(menu.cards.map((card) => card.id)), ["keiko", "sumi-kozo", "kami-fubuki", "karakuri-fude", "oo-suzuri"]);
+  assert.equal(menu.cards[0].locked, undefined); assert.ok(menu.cards.slice(1).every((card) => card.locked === true));
+  assert.equal(w.context.KanjiBattleManager.battleUnlocked(w.save()), false);
+  w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });          // 下忍前は始まらない
+  assert.equal(w.context.TrainingManager.isActive(), false);
+  const genin = world({ dan: "genin" }); genin.context.KanjiBattleManager.open();
+  assert.ok(genin.shown.menus.at(-1).cards.every((card) => card.locked !== true));
+  genin.context.KanjiBattleManager.openKeiko();
+  assert.equal(genin.shown.menus.at(-1).cards.length, 7);                          // 10〜5級と「ぜんぶ」
+});
+
+test("実戦バトル: 打鍵ではHPが減らず、1語うちきるとまとめてダメージ。stageId は battle", () => {
+  const w = world();
+  w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  assert.equal(w.view.mounted, 1); assert.equal(w.context.TrainingManager.isActive(), true);
+  assert.equal(props(w).battleState, "typing"); assert.equal(props(w).mode, "battle"); assert.equal(props(w).enemy.enemyHp, 60);
+  assert.equal(props(w).prompt.reading, "", "最初は読みを伏せている"); assert.equal(props(w).hint.canHint, true); assert.equal(props(w).hud.remainingSeconds, 180);
+  const total = romajiOf(w).length;
+  typeWord(w, total - 1);
+  assert.equal(props(w).enemy.enemyHp, 60, "最後の1打の前まではHPは減らない");
+  assert.equal(events(w, "keyHit").length, total - 1); assert.equal(events(w, "wordHit").length, 0);
+  assert.equal(events(w, "waveStart").length, 1);
+  w.press(romajiOf(w)[total - 1]);
+  assert.equal(events(w, "wordHit").length, 1); assert.ok(props(w).enemy.enemyHp < 60);
+  assert.equal(props(w).enemy.enemyHp, 60 - events(w, "wordHit")[0].damage);
+  assert.equal(props(w).hud.score, events(w, "wordHit")[0].damage); assert.equal(props(w).hud.combo, 1);
+  assert.deepEqual(plain(Object.keys(events(w, "wordHit")[0]).sort()), ["damage", "defeated", "enemyId", "questionId", "runId", "seq", "type"]);
+  const seqs = w.view.events.map((event) => event.seq); assert.deepEqual(seqs, seqs.slice().sort((a, b) => a - b)); assert.equal(new Set(seqs).size, seqs.length);
+  nextWord(w); assert.equal(props(w).battleState, "typing"); assert.equal(props(w).enemy.enemyHp, 60 - events(w, "wordHit")[0].damage);
+  const config = w.save().eventLog; assert.equal(config.length, 0, "戦いの途中では記録は増えない");
+});
+
+test("ヒント: ボタンで読みとローマ字が開き、開いた語はダメージが半減する", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  const word = questionOf(w);
+  w.view.opts.onHintChange(true);
+  assert.equal(props(w).prompt.reading, word.reading); assert.equal(props(w).hint.hintOpen, true);
+  assert.equal(props(w).prompt.remainingRomaji, romajiOf(w)); assert.ok(props(w).guide.expectedKeys.length > 0); assert.equal(props(w).guide.guideLevel, 1);
+  w.view.opts.onHintChange(false); assert.equal(props(w).prompt.reading, ""); assert.equal(props(w).prompt.remainingRomaji, "");
+  typeWord(w);
+  const damage = events(w, "wordHit")[0].damage;
+  assert.equal(damage, w.context.KanjiBattleEngine.damageFor({ units: word.units, gaugeRemaining: 1, combo: 0, hintUsed: true }), "ゲージがほぼ満タンのとき、半減の値になる");
+  assert.ok(damage < w.context.KanjiBattleEngine.damageFor({ units: word.units, gaugeRemaining: 1, combo: 0, hintUsed: false }));
+  assert.equal(events(w, "comboStep").length, 0, "ヒントを使った語は連撃が増えない");
+});
+
+test("ミス: 被弾せず、同じ単位2回で指ガイドが3秒だけ出る(読みは伏せたまま)", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  w.press("1".replace("1", "q")); w.press("q");
+  assert.equal(events(w, "miss").length, 2); assert.equal(props(w).hud.playerHp, 5);
+  assert.equal(props(w).guide.rescue, true); assert.equal(props(w).prompt.reading, ""); assert.ok(props(w).guide.expectedKeys.length > 0);
+  w.advance(3300); assert.equal(props(w).guide.rescue, false);
+  assert.equal(w.context.TrainingManager.isActive(), true);
+});
+
+test("時間切れの被弾: ライフが減り、読みが自動で開き、その問題ではもう攻撃してこない", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  const interval = props(w).clock.attackIntervalMs;
+  assert.equal(interval, 7000 + 900 * romajiOf(w).length); assert.equal(props(w).clock.hidden, false);
+  w.advance(interval - 300); assert.equal(events(w, "playerHit").length, 0); assert.equal(props(w).clock.attackWarning, true);
+  assert.ok(w.view.clocks.length > 0, "ゲージは renderClock で更新される");
+  w.advance(600);
+  assert.equal(events(w, "playerHit").length, 1); assert.equal(props(w).hud.playerHp, 4);
+  assert.equal(props(w).prompt.reading, questionOf(w).reading); assert.equal(props(w).hint.canHint, false);
+  w.advance(60000); assert.equal(events(w, "playerHit").length, 1); assert.equal(props(w).hud.playerHp, 4);
+  assert.equal(props(w).clock.hidden, false, "被弾のあとも、自分のHPと時計はかくさない");
+  // 実戦の残り時間は、打鍵がなくても時計の更新(renderClock)で毎回とどく
+  const last = w.view.clocks.at(-1); assert.ok(Number.isFinite(last.remainingSeconds) && last.remainingSeconds < 180 && last.remainingSeconds > 100, String(last.remainingSeconds));
+  assert.equal(w.save().totals.miss, 0, "読めなかったミスは通常のミス合計に混ざらない");
+});
+
+test("敵をたおす: 演出のあとで結果が出て、最高スコア・図鑑・苦手語が記録される。昇段・級・打鍵の統計は動かない", () => {
+  const w = world(); const before = plain(w.save());
+  w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  const seen = []; let guard = 0;
+  w.view.opts.onHintChange(true);                                                       // 最初の1語はヒントを使う → 苦手語に入る
+  while (!events(w, "wordHit").some((event) => event.defeated) && guard++ < 30) {
+    seen.push(questionOf(w).id); typeWord(w); nextWord(w);
+  }
+  assert.ok(events(w, "wordHit").some((event) => event.defeated), "HP60は数語でたおせる");
+  assert.equal(props(w).battleState, "waveClear"); assert.equal(w.context.TrainingManager.isActive(), true, "演出のあいだはまだ終わらない");
+  w.advance(2000);
+  assert.equal(w.context.TrainingManager.isActive(), false);
+  const html = w.result(); assert.match(html, /てきをたおした！/); assert.match(html, /まだ読めなかった漢字/);
+  assert.doesNotMatch(html, /ためしにいどむ|正確率/);
+  const save = w.save();
+  assert.deepEqual(plain(save.battle.book), ["sumi-kozo"]); assert.ok(save.battle.best["sumi-kozo"] > 60);
+  assert.deepEqual(Object.keys(save.battle.weak), [seen[0]]);                           // ヒントを使った語だけ
+  assert.equal(save.dan, "genin"); assert.deepEqual(plain(save.practicedStages), plain(before.practicedStages)); assert.deepEqual(plain(save.practicedDans), plain(before.practicedDans));
+  assert.equal(save.totals.keys, before.totals.keys); assert.equal(save.totals.correct, before.totals.correct); assert.equal(save.totals.miss, before.totals.miss); assert.equal(save.totals.words, seen.length); assert.deepEqual(plain(save.keyStats), {}); assert.deepEqual(plain(save.unitStats), {});
+  const entry = save.eventLog.at(-1); assert.equal(entry.type, "session_end"); assert.equal(entry.stageId, "battle"); assert.equal(entry.completed, true); assert.deepEqual(plain(entry.readings), []);
+  assert.equal(w.view.unmounted, 0, "結果の画面のうしろに、戦いの画面がのこっている"); 
+  w.context.TrainingManager.stop(true); assert.equal(w.view.unmounted, 1);
+});
+
+test("やられた: ライフ0で負け。大すずりは1回でライフ2へる", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "oo-suzuri" });
+  let guard = 0;
+  while (props(w).battleState !== "lost" && guard++ < 6) {
+    w.advance(props(w).clock.attackIntervalMs + 100);          // 1問につき攻撃は1回。読みを見ながら打ちきって、つぎの問題へ
+    if (props(w).battleState === "lost") break;
+    typeWord(w); nextWord(w);
+  }
+  assert.equal(props(w).hud.playerHp, 0, "5 → 3 → 1 → 0"); assert.equal(props(w).battleState, "lost");
+  assert.equal(events(w, "playerHit").length, 3);
+  w.advance(2000);
+  assert.equal(w.context.TrainingManager.isActive(), false); assert.match(w.result(), /やられた…/);
+  assert.ok(w.save().battle.best["oo-suzuri"] > 0, "やられても、与えたダメージ分のスコアは残る"); assert.deepEqual(plain(w.save().battle.book), [], "たおしていないので図鑑には入らない");
+});
+
+test("制限時間180秒で終わる(時間切れ)", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  w.view.opts.onHintChange(true);
+  w.advance(179000); assert.equal(w.context.TrainingManager.isActive(), true);
+  w.advance(1500); assert.equal(w.context.TrainingManager.isActive(), false);
+  assert.match(w.result(), /時間切れ/);
+});
+
+test("けいこ: 攻撃もライフ減も時間切れもなく、10語で終わる。読めなかった語は記録される", () => {
+  const w = world({ dan: false });
+  w.context.KanjiBattleManager.begin("keiko", { grades: [10] });
+  assert.equal(props(w).mode, "keiko"); assert.equal(props(w).enemy.enemyMaxHp, 10); assert.equal(props(w).clock.hidden, true); assert.equal(props(w).hud.remainingSeconds, null);
+  w.advance(10 * 60 * 1000);
+  assert.equal(w.context.TrainingManager.isActive(), true); assert.equal(props(w).hud.playerHp, 5); assert.equal(events(w, "playerHit").length, 0);
+  const first = questionOf(w).id; w.view.opts.onHintChange(true);
+  for (let i = 0; i < 10; i += 1) { assert.equal(questionOf(w).grade, 10); typeWord(w); if (i < 9) nextWord(w); }
+  assert.equal(props(w).battleState, "waveClear"); assert.equal(props(w).enemy.enemyHp, 0);
+  w.advance(2000);
+  assert.equal(w.context.TrainingManager.isActive(), false); assert.match(w.result(), /けいこ、おつかれさま！/);
+  assert.deepEqual(Object.keys(w.save().battle.weak), [first]); assert.deepEqual(plain(w.save().battle.best), {});
+});
+
+test("先生モード: 何も記録しない", () => {
+  const w = world(); w.context.SaveManager.update((save) => { save.settings.teacherMode = true; });
+  w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  w.view.opts.onHintChange(true); typeWord(w);
+  w.advance(180000 + 1500);
+  assert.equal(w.context.TrainingManager.isActive(), false);
+  assert.deepEqual(plain(w.save().battle), { v: 1, weak: {}, best: {}, book: [] });
+  assert.equal(w.save().eventLog.length, 0);
+});
+
+test("途中でやめる: 画面をかたづけ、読めなかった語だけ記録する。もういちどで前の画面を引きずらない", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "kami-fubuki" });
+  const hinted = questionOf(w).id; w.view.opts.onHintChange(true); typeWord(w); nextWord(w);
+  w.context.TrainingManager.stop(true);
+  assert.equal(w.view.unmounted, 1); assert.equal(w.context.KanjiBattleManager.isRunning(), false);
+  assert.deepEqual(Object.keys(w.save().battle.weak), [hinted]); assert.deepEqual(plain(w.save().battle.best), {}, "やめたときは最高スコアを更新しない");
+  w.context.KanjiBattleManager.begin("battle", { enemyId: "kami-fubuki" });
+  w.context.KanjiBattleManager.begin("battle", { enemyId: "kami-fubuki" });
+  assert.equal(w.view.mounted, 3); assert.equal(w.view.unmounted, 2);
+});
+
+test("KanjiBattleView がなくても落ちない(簡易ビューで進み、結果まで出る)", () => {
+  const w = world({ view: false });
+  assert.equal(w.context.KanjiBattleView, undefined);
+  w.context.KanjiBattleManager.begin("keiko", { grades: [9] });
+  assert.equal(w.context.TrainingManager.isActive(), true);
+  w.press("q"); w.press("q"); w.advance(5000);
+  const pool = w.context.KanjiBattleWords.poolForGrades([9]);
+  assert.ok(pool.length > 0);
+  w.context.TrainingManager.stop(true);
+  assert.equal(w.context.KanjiBattleManager.isRunning(), false);
+});
+
+test("ビューの関数がこわれていても、戦いは止まらない", () => {
+  const w = world(); w.view.render = () => { throw new Error("boom"); }; w.view.play = () => { throw new Error("boom"); };
+  w.context.KanjiBattleManager.begin("keiko", { grades: [10] });
+  assert.doesNotThrow(() => { w.view.last = { prompt: { questionId: "" } }; w.press("q"); w.advance(500); });
+  assert.ok(w.warnings.some((line) => /KanjiBattleView\.(render|play) failed/.test(line)));
+});
+
+test("render → play の順: 演出を送るときは、その問題の最新の状態が先にビューへ渡っている", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  w.view.opts.onHintChange(true);
+  typeWord(w); nextWord(w); typeWord(w, 2); w.press("q"); w.press("q"); w.advance(props(w).clock.attackIntervalMs + 200);
+  let rendered = "";
+  w.view.log.forEach((entry, i) => {
+    if (entry.call === "render") rendered = entry.questionId;
+    else assert.equal(entry.questionId, rendered, `play(${entry.type}) #${i} の前に、同じ問題の render が必要`);
+  });
+  const types = new Set(w.view.log.filter((entry) => entry.call === "play").map((entry) => entry.type));
+  for (const type of ["waveStart", "keyHit", "wordHit", "miss", "playerHit"]) assert.ok(types.has(type), type);
+  // 読みが伏せられているあいだも、かな単位の数は渡る(進みぐあいの表示用)
+  const hidden = w.view.renders.find((p) => p.hint.hintOpen === false && p.prompt.unitIndex === 0);
+  assert.equal(hidden.prompt.kanaUnits.length, hidden.prompt.unitCount); assert.ok(hidden.prompt.kanaUnits.every((kana) => kana === ""));
+});
+
+test("本物の KanjiBattleView: 5つの関数・絵のID・読みこみ順・登録", () => {
+  const w = world();
+  assert.deepEqual(plain(Object.keys(realView).sort()), ["mount", "play", "render", "renderClock", "unmount"]);
+  const viewSource = fs.readFileSync(path.join(root, "js/kanji-battle-view.js"), "utf8");
+  const data = w.context.KANJI_BATTLE_DATA;
+  const artIds = [...data.enemies.map((enemy) => enemy.artId), data.keikoTarget.artId];
+  assert.equal(artIds.length, 5);
+  for (const artId of artIds) assert.ok(viewSource.includes(`["${artId}", illustration(`), `View に絵 ${artId} がない`);
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const at = (needle) => { const i = html.indexOf(needle); assert.ok(i >= 0, needle); return i; };
+  assert.ok(at('href="dojo-design.css"') < at('href="kanji-battle.css"'));
+  assert.ok(at("js/guide-renderer.js") < at("js/kanji-battle-view.js") && at("js/kanji-battle-view.js") < at("js/kanji-battle-manager.js"));
+  assert.match(html, /<main class="dojo">[\s\S]*?<div id="battleMount" class="battle-mount" hidden><\/div>/);
+  const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  assert.ok(sw.includes('"kanji-battle-view"') && sw.includes('"kanji-battle.css"'));
+});
+
+test("本物の KanjiBattleView が読みこまれていても(DOMがこわれた環境でも)戦いは止まらない。二重に画面を出さない", () => {
+  const w = world({ view: "real" });
+  assert.doesNotThrow(() => { w.context.KanjiBattleManager.begin("keiko", { grades: [10] }); w.press("q"); w.advance(500); });
+  assert.equal(w.context.TrainingManager.isActive(), true);
+  assert.equal(w.context.KanjiBattleManager.currentView(), w.context.KanjiBattleView, "本物があれば簡易ビューは使わない");
+  w.context.TrainingManager.stop(true);
+});
+
+test("のこり時間(remainingSeconds): 実戦は毎回の時計更新でへり、一時停止中は進まず、けいこは null。攻撃ゲージとは別", () => {
+  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
+  w.view.opts.onHintChange(true);
+  const remaining = () => w.view.clocks.at(-1).remainingSeconds;
+  w.advance(200); assert.equal(remaining(), 180);
+  w.advance(3000); const a = remaining(); w.advance(5000); const b = remaining();
+  assert.ok(a === 177 || a === 176, String(a)); assert.equal(a - b, 5, `${a} → ${b}`);
+  assert.ok(w.view.clocks.at(-1).attackRemainingMs < props(w).clock.attackIntervalMs, "攻撃ゲージは別の値で動く");
+  w.context.TrainingManager.setPaused(true); w.advance(500); const c = remaining(); w.advance(8000); assert.equal(remaining(), c, "一時停止中は進まない");
+  assert.equal(events(w, "playerHit").length, 0, "一時停止中は攻撃も来ない");
+  w.context.TrainingManager.setPaused(false); w.advance(2500); assert.ok(remaining() < c);
+  const k = world(); k.context.KanjiBattleManager.begin("keiko", { grades: [10] }); k.advance(3000);
+  assert.equal(k.view.clocks.at(-1).remainingSeconds, null); assert.equal(k.view.clocks.at(-1).hidden, true);
+});
+
+console.log(`OK kanji battle flow: ${tests} tests`);

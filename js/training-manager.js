@@ -286,6 +286,9 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     clearComboFx();
     const courier = byId("courierMount");
     if (courier) { courier.innerHTML = ""; courier.hidden = true; }
+    const battle = byId("battleMount");
+    if (battle) { battle.innerHTML = ""; battle.hidden = true; }
+    if (playScreen) playScreen.classList.toggle("battle-mode", config.presentation === "battle");
     if (playScreen) playScreen.classList.toggle("courier-mode", config.presentation === "courier");
     if (playScreen) playScreen.classList.toggle("literature-mode", config.presentation === "literature");
     ["trainingStats", "examStats"].forEach((id) => { const element = byId(id); if (element) element.innerHTML = ""; });
@@ -347,6 +350,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
       if (active !== run || run.complete || run.paused) return;
       active.lastEvent = event;
       active.metrics.consume(event);
+      if (active.config.onKey) active.config.onKey(event, active);
       handleComboEvent(event);
       if (event.correct) {
         active.missCount = 0;
@@ -361,7 +365,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
           active.missUnit = event.unitIndex;
           active.missCount = 1;
         }
-        if (active.missCount >= 2) showRescue();
+        if (active.missCount >= 2 && active.config.rescue !== false) showRescue();
       }
       updateUi();
     });
@@ -414,6 +418,12 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     const stats = byId(ids.stats);
     const phase = byId(ids.phase);
 
+    // 画面を自前で描く出題(漢字の陣): 通常の かな・ローマ字・指ガイド・統計の描画は行わない。
+    if (active.config.renderPrompt) {
+      active.config.renderPrompt(item, active, summary);
+      if (active.config.onUpdate) active.config.onUpdate(summary, active);
+      return;
+    }
     if (phase && active.config.phase) phase.textContent = active.config.phase;
     if (prompt) {
       const showKanji = active.kanjiDisplay && !!item.display;
@@ -489,6 +499,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   function showResultModal(resultBody, summary, state) {
     const parsed = parseResultBody(resultBody);
     const isJissen = state.mode === "jissen";
+    const typing = state.config.trackTyping !== false;   // false: 読みを知らないミスを「打鍵の成績」として見せない
     const teacherNote = SaveManager.isTeacherMode && SaveManager.isTeacherMode()
       ? `<p class="teacher-result-note">先生モードのため、記録はのこりません</p>`
       : "";
@@ -510,7 +521,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     const body = `<div class="result-modal ${state.config.presentation === "courier" || resultData.challengeCode ? "result-courier" : ""}${showDeliveries ? " result-lantern" : ""}">
         ${resultData.bestUpdated ? `<div class="result-best-ribbon">じこベスト！</div>` : ""}
         ${resultData.tier === "月光" ? `<div class="moon-bloom" aria-hidden="true"></div>` : ""}
-        <div class="result-main-stat">
+        ${typing ? `<div class="result-main-stat">
           <span>${showDeliveries ? UI_TEXT.courier.delivered : "正確率"}</span>
           <strong>${showDeliveries ? `${resultData.deliveryCount}本` : accuracy}</strong>
         </div>
@@ -521,12 +532,12 @@ const TrainingManager = globalThis.TrainingManager = (function () {
           <div><span>正打</span><strong>${summary.correct}</strong></div>
           <div><span>ミス</span><strong>${summary.miss}</strong></div>
           ${showDeliveries && isJissen ? `<div><span>KPM</span><strong>${Math.round(summary.kpm)}</strong></div>` : ""}
-        </div>
+        </div>` : ""}
         ${showDeliveries ? detailHtml : ""}
         ${speedHtml}
         ${gardenMessage ? `<p class="result-garden">${escapeHtml(gardenMessage)}</p>` : ""}
-        ${weakKeysHtml(summary)}
-        ${growthHtml(summary, state.previousRecord)}
+        ${typing ? weakKeysHtml(summary) : ""}
+        ${typing ? growthHtml(summary, state.previousRecord) : ""}
         ${showDeliveries ? "" : detailHtml}
         ${resultData.challengeCode ? `<label class="result-challenge">${UI_TEXT.shared.result}<input type="text" readonly value="${escapeHtml(resultData.challengeCode)}" aria-label="${UI_TEXT.shared.code}"></label>` : ""}
         ${advice ? `<div class="result-coach"><h3>${UI_TEXT.coach.title}</h3><p>${escapeHtml(advice.text)}</p></div>` : ""}
@@ -580,6 +591,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   }
 
   function resultContextAction(state) {
+    if (state.config.resultContextAction === false) return null;   // 結果画面に「ためしにいどむ」を出さない
     if (state.config.resultContextAction) return state.config.resultContextAction;
     if (state.config.screen === "S2" && state.mode === "training" && state.config.stageId !== "jissen") {
       return {
@@ -742,7 +754,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   }
 
   function comboEnabled() {
-    return !!(active && active.config.screen === "S2" && (active.mode === "training" || active.mode === "jissen"));
+    return !!(active && active.config.trackTyping !== false && active.config.screen === "S2" && (active.mode === "training" || active.mode === "jissen"));
   }
 
   function handleComboEvent(event) {
@@ -816,8 +828,10 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     ["trainingStats", "examStats"].forEach((id) => byId(id)?.replaceChildren());
     const courier = byId("courierMount");
     if (courier) { courier.innerHTML = ""; courier.hidden = true; }
+    const battleMount = byId("battleMount");
+    if (battleMount) { battleMount.innerHTML = ""; battleMount.hidden = true; }
     closeModal(false);
-    document.querySelectorAll(".play-screen").forEach((screen) => screen.classList.remove("shingan-mode"));
+    document.querySelectorAll(".play-screen").forEach((screen) => { screen.classList.remove("shingan-mode"); screen.classList.remove("battle-mode"); });
     active = null;
     if (globalThis.AudioManager && AudioManager.cancelSpeech) AudioManager.cancelSpeech();
     if (goHome && globalThis.NindaApp) NindaApp.showScreen("S1");
@@ -831,6 +845,12 @@ const TrainingManager = globalThis.TrainingManager = (function () {
 
   function isActive() {
     return !!active && !active.complete;
+  }
+
+  // 外から問題を終わりにする(漢字の陣で、敵のHPが0・ライフが0になったとき)。
+  // onItemComplete の処理がすんだあとに呼べば、その語まで記録されたうえで結果が出る。
+  function finish() {
+    completeRunner();
   }
 
   function ensurePersistence() {
@@ -853,18 +873,21 @@ const TrainingManager = globalThis.TrainingManager = (function () {
       keyStats[key] = { attempts, misses: stat.misses - previous.misses, sumLatency: stat.sumLatency - previous.sumLatency,
         recent: attempts ? stat.recent.slice(-Math.min(attempts, 20)) : [] };
     });
+    const tracked = run.config.trackTyping !== false;
     const delta = Object.assign({}, summary, { correct: summary.correct - before.correct, miss: summary.miss - before.miss, keyStats });
-    delta.unitStats = Object.fromEntries(Object.entries(summary.unitStats || {}).map(([unit, stat]) => [unit, {
+    // trackTyping:false(漢字の陣)では、読みを知らなかったミスをにがてキー・正確率・合計に混ぜない。
+    if (!tracked) Object.assign(delta, { correct: 0, miss: 0, maxCombo: 0, keyStats: {} });
+    delta.unitStats = tracked ? Object.fromEntries(Object.entries(summary.unitStats || {}).map(([unit, stat]) => [unit, {
       attempts: stat.attempts - (before.unitStats[unit]?.attempts || 0), misses: stat.misses - (before.unitStats[unit]?.misses || 0)
-    }]));
-    delta.confusions = Object.fromEntries(Object.entries(summary.confusions || {}).map(([pair, count]) => [pair, count - (before.confusions[pair] || 0)]));
+    }])) : {};
+    delta.confusions = tracked ? Object.fromEntries(Object.entries(summary.confusions || {}).map(([pair, count]) => [pair, count - (before.confusions[pair] || 0)])) : {};
     const event = partial ? null : {
       id: run.config.recordId || run.config.stageId || "dan", mode: run.mode, completed: !aborted,
-      correct: summary.correct, miss: summary.miss, acc: summary.accuracy, rhythm: summary.rhythm,
-      maxCombo: summary.maxCombo, words: run.completedItems, keyStats: summary.keyStats,
+      correct: tracked ? summary.correct : 0, miss: tracked ? summary.miss : 0, acc: tracked ? summary.accuracy : 0, rhythm: tracked ? summary.rhythm : "—",
+      maxCombo: tracked ? summary.maxCombo : 0, words: run.completedItems, keyStats: tracked ? summary.keyStats : {},
       stageId: run.config.stageId, purpose: run.config.purpose || "practice", lessonId: run.config.lessonId || "",
       literatureId: !aborted && !run.deadlineSeconds && run.completedItems === run.items.length ? run.config.literatureId || "" : "",
-      readings: run.completedTexts.filter((text) => LearningManager.readingEntries().some((item) => item.kana === text)),
+      readings: tracked ? run.completedTexts.filter((text) => LearningManager.readingEntries().some((item) => item.kana === text)) : [],
       delivered: run.config.presentation === "courier" ? run.completedItems : 0,
       ...(run.mode === "jissen" ? { kpm: summary.kpm } : {})
     };
@@ -895,6 +918,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     startRunner,
     stop,
     setPaused,
+    finish,
     isActive,
     hasSession: () => !!active,
     sample,

@@ -35,7 +35,7 @@ test("PWA release and fixed offline list match the application, manifest and ins
   const {assets, RELEASE} = vm.runInContext("({assets, RELEASE})", ctx);
   assert.equal(RELEASE, vm.runInContext("APP_VERSION", fixture().context));
   const manifest = JSON.parse(fs.readFileSync(path.join(root,"manifest.webmanifest"),"utf8"));
-  const files = [...new Set([...scripts,"index.html","poster.html","style.css","dojo-design.css","manifest.webmanifest","favicon.svg",
+  const files = [...new Set([...scripts,"index.html","poster.html","style.css","dojo-design.css","kanji-battle.css","manifest.webmanifest","favicon.svg",
     "icons/ninda-180.png",...manifest.icons.map(icon=>icon.src)])];
   assert.deepEqual(Array.from(assets).sort(), files.map(file=>new URL(file,base).href).sort());
   for (const file of files) assert.ok(fs.statSync(path.join(root,file)).size > 0, file);
