@@ -174,18 +174,91 @@ const KanjiBattleWords = globalThis.KanjiBattleWords = (function () {
     return new Set(Object.entries(weak || {}).filter(([, record]) => Array.isArray(record) && String(record[1]) <= today).map(([id]) => id));
   }
 
-  // count 問を選ぶ。苦手語(期日がきたもの)は全体の weakRatio までで、ほかの問題の間にばらして入れる。
+  // 履歴は最終出題が古い順。旧版の苦手語も出題済みとして扱う。
+  function historyOf(battle, date = new Date()) {
+    const weak = battle.weak || {};
+    const due = dueWeakIds(weak, date);
+    for (const id of battle.pending || []) due.add(id);
+    const order = new Map();
+    const ids = [...(battle.readIds || []), ...Object.keys(weak), ...(battle.pending || []), ...(battle.seen || [])];
+    for (const [index, id] of ids.entries()) {
+      order.delete(id);
+      order.set(id, index);
+    }
+    return {order, due, read: new Set(battle.readIds || [])};
+  }
+
+  // 級ごとに10語で桜印。最後の端数は「制覇」の目標にする。
+  function progressForGrades(history, grades) {
+    let read = 0, total = 0, seen = 0, due = 0, flowers = 0;
+    const completeGrades = [];
+    for (const grade of grades) {
+      const pool = poolForGrades([grade]);
+      let count = 0;
+      for (const {id} of pool) {
+        if (history.read.has(id)) count++;
+        if (history.order.has(id)) seen++;
+        if (history.due.has(id)) due++;
+      }
+      if (pool.length && pool.length === count) completeGrades.push(grade);
+      flowers += Math.floor(count / 10);
+      total += pool.length;
+      read += count;
+    }
+    return {read, total, seen, due, flowers, completeGrades, complete: total > 0 && read === total};
+  }
+
+  const seals = [
+    {at:1, label:"銅", color:"bronze"}, {at:3, label:"銀", color:"silver"},
+    {at:5, label:"金", color:"gold"}, {at:10, label:"虹", color:"rainbow"}
+  ];
+
+  function victories(battle, enemyId) {
+    const stored = battle.wins?.[enemyId];
+    const legacy = !stored && battle.book.includes(enemyId);
+    const count = stored ? stored.count : legacy ? 1 : 0;
+    const next = seals.find(seal => count < seal.at);
+    return {count, atLeast: !!(legacy || stored?.atLeast), next,
+      seal: seals.filter(seal => count >= seal.at).pop()};
+  }
+
+  // 予備の問題は含めず、実際に見た語だけを末尾へ。未完了は正誤に含めない。
+  function remember(battle, shown, results, unfinished) {
+    const seen = new Set(historyOf(battle).order.keys());
+    const pending = new Set(battle.pending || []);
+    for (const id of shown) {
+      seen.delete(id);
+      seen.add(id);
+    }
+    const readIds = new Set(battle.readIds || []);
+    for (const entry of results) {
+      pending.delete(entry.id);
+      if (entry.read && byId(entry.id)) readIds.add(entry.id);
+    }
+    if (unfinished) pending.add(unfinished);
+    return {seen: [...seen], pending: [...pending], readIds: [...readIds]};
+  }
+
+  // 期日が来た復習を3問に1問ほど混ぜ、未出題 → 古い既出 → 予備の順に補う。
   function pickQuestions(pool, weak, count, options = {}) {
-    const date = options.date || new Date();
     const rng = options.rng;
-    const exclude = options.exclude instanceof Set ? options.exclude : new Set(options.exclude || []);
+    const exclude = new Set(options.exclude || []);
     const ratio = Number.isFinite(options.weakRatio) ? options.weakRatio : (KANJI_BATTLE_DATA.battle.weakRatio || 0);
-    const usable = (pool || []).filter((item) => !exclude.has(item.id));
-    const buckets = questionBuckets(usable, weakToState(weak), date);
-    const dueIds = dueWeakIds(weak, date);
-    const weakQueue = buckets.weak.filter((item) => dueIds.has(item.id)).slice(0, Math.ceil(count * ratio));
-    const weakSet = new Set(weakQueue.map((item) => item.id));
-    const freshQueue = shuffle(usable.filter((item) => !weakSet.has(item.id)), rng);
+    const {order, due, read} = options.history || historyOf({weak}, options.date);
+    const fresh = [], review = [], missed = [], past = [], later = [];
+    for (const item of pool || []) {
+      if (exclude.has(item.id)) continue;
+      exclude.add(item.id);
+      if (due.has(item.id)) review.push(item);
+      else if (!order.has(item.id)) fresh.push(item);
+      else if (weak?.[item.id]) later.push(item);
+      else if (!read.has(item.id)) missed.push(item);
+      else past.push(item);
+    }
+    const oldest = (a,b) => order.get(a.id) - order.get(b.id);
+    review.sort(oldest);
+    const weakQueue = review.splice(0, Math.ceil(count * ratio));
+    const freshQueue = shuffle(fresh, rng).concat(missed.sort(oldest), past.sort(oldest), review, later.sort(oldest));
     const picked = [];
     for (let i = 0; picked.length < count && (weakQueue.length || freshQueue.length); i += 1) {
       const useWeak = weakQueue.length && (i % 3 === 1 || !freshQueue.length);
@@ -228,6 +301,6 @@ const KanjiBattleWords = globalThis.KanjiBattleWords = (function () {
   return {
     GRADES, SRS_INTERVALS, toItem, gradeOf, poolForGrades, poolForEnemy, byId,
     mulberry32, shuffle, localDay, questionBuckets, selectDrillQuestions, calculateNext,
-    weakToState, pickQuestions, recordResults
+    weakToState, historyOf, progressForGrades, victories, remember, pickQuestions, recordResults
   };
 })();

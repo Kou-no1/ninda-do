@@ -531,3 +531,65 @@ body[data-theme="light"] #S2.battle-mode #battleMount .enemy > img {
 #menuModalMount .kb-shadow svg * { fill:#111;stroke:#111; }
 #menuModalMount .kb-shadow svg ellipse { opacity:0; }
 #menuModalMount .menu-card:has(.kb-portrait) .menu-card-title {font-size:1.06em;flex-wrap:wrap;}
+
+/* 撃破印と読みの記録。結果と札の和紙に同じ配色を使う。 */
+:is(#menuModalMount, #resultOverlay) :is(.kb-wins,.kb-reading-line,.kb-overall,.kb-blossoms) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:3px 8px;
+  font-size:max(13px,.85rem); line-height:1.35; font-weight:700;
+  font-variant-numeric:tabular-nums; color:#372b20; overflow-wrap:anywhere;
+}
+#menuModalMount .menu-card:has(.kb-reading):not(:has(.kb-portrait)) {grid-template-columns:minmax(0,1fr);}
+:is(#menuModalMount, #resultOverlay) .kb-wins > span { color:#754017; }
+:is(#menuModalMount, #resultOverlay) .kb-medal {
+  display:inline-grid; place-items:center; border-radius:50%; width:1.9em; height:1.9em;
+  border:3px double #70451e; font:bold 1em/1 var(--mincho); color:#2e1b14;
+  background:linear-gradient(130deg,#fff2c5,#da9666); box-shadow:0 1px 1px #6543213d;
+}
+:is(#menuModalMount, #resultOverlay) .kb-medal.silver {background:linear-gradient(120deg,#fff,#adc5d9);border-color:#475b73;}
+:is(#menuModalMount, #resultOverlay) .kb-medal.gold {background:linear-gradient(120deg,#ffe885,#fff6aa 40%,#ecac28);}
+:is(#menuModalMount, #resultOverlay) .kb-medal.rainbow {background:linear-gradient(140deg,#ffbab3,#ffde88,#a7f4d0,#ccc2ff);}
+:is(#menuModalMount, #resultOverlay) .kb-reading {display:grid;gap:4px;min-width:0;}
+:is(#menuModalMount, #resultOverlay) .kb-reading-line {justify-content:space-between;}
+:is(#menuModalMount, #resultOverlay) .kb-track {
+  display:block; background:#ded5bd; border-radius:6px; height:6px; overflow:hidden;
+}
+:is(#menuModalMount, #resultOverlay) .kb-track > span {
+  display:block; height:100%; background:linear-gradient(90deg,#255444,#32856a); border-radius:inherit;
+}
+:is(#menuModalMount, #resultOverlay) .kb-blossoms {color:#8a3043;gap:3px;}
+:is(#menuModalMount, #resultOverlay) .kb-conquer {
+  border:3px double #9c301e; font-family:var(--mincho); color:#942814;
+  line-height:1.2; padding:1px 6px; letter-spacing:.1em; border-radius:4px;
+}
+#resultOverlay .kb-growth {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+  gap:4px 12px; background:#fff9e9; padding:7px 10px; border:1px solid #c8b182;
+  border-radius:6px; color:#302513; text-align:left;
+}
+#resultOverlay .kb-growth > :is(.kb-wins,strong) {grid-column:1/-1;}
+#resultOverlay .kb-growth > strong {color:#16553e;font-size:1rem;display:flex;flex-wrap:wrap;gap:2px 12px;}
+#resultOverlay .kb-range {font-weight:bold;font-size:.9rem;}
+@media (max-width:500px) {
+  #resultOverlay .kb-growth {grid-template-columns:minmax(0,1fr);}
+  #menuModalMount .menu-card:has(.kb-portrait) {gap:8px;}
+}
+
+:is(#menuModalMount, #resultOverlay) .kb-frac {white-space:nowrap;}
+#menuModalMount .menu-card:has(.kb-conquer) {
+  background:linear-gradient(110deg,#fffbf0,#fff2cf);
+  border-color:#b37d25;
+}
+#menuModalMount .menu-card:has(.kb-portrait) .menu-card-desc {line-height:1.25;font-size:.94rem;}
+#menuModalMount .menu-card:has(.kb-portrait) .menu-card-title {text-wrap:balance;}
+@media (min-width:760px) {
+  #resultOverlay .battle-result .result-summary-grid {grid-template-columns:repeat(4,minmax(0,1fr));}
+  #resultOverlay .battle-result .result-summary-grid:not(:has(> :nth-child(4))) {grid-template-columns:repeat(3,minmax(0,1fr));}
+}
+@media (max-width:420px) {
+  #menuModalMount .menu-card:has(> .kb-portrait) {
+    grid-template-columns:minmax(0,1fr);
+    justify-items:center;
+  }
+  #menuModalMount .kb-portrait {width:85px;}
+  #menuModalMount .menu-card:has(> .kb-portrait) .menu-card-main {width:100%;}
+}

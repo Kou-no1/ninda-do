@@ -130,6 +130,34 @@ test("苦手語の記録: 上限をこえたら、まちがいの多い語を残
   assert.deepEqual(plain(Object.keys(capped).sort()), plain(ids.slice(3).sort()));
 });
 
+test("毎回20問で全級を一巡し、未出題がなくなってから古い順に戻る", () => {
+  for (const grade of W.GRADES) {
+    const pool = W.poolForGrades([grade]);
+    const date = day("2026-12-18"), rng = W.mulberry32(42);
+    const sequence = [];
+    let battle = {};
+    while (sequence.length < pool.length + 20) {
+      const history = W.historyOf(battle, date);
+      const ids = W.pickQuestions(pool, {}, 20, {history, rng}).map(q => q.id);
+      sequence.push(...ids);
+      battle = W.remember(battle, ids, [], null);
+    }
+    assert.equal(new Set(sequence.slice(0,pool.length)).size, pool.length);
+    assert.deepEqual(sequence.slice(pool.length,pool.length+20),sequence.slice(0,20));
+    assert.equal(battle.seen.length,pool.length);
+  }
+});
+
+test("苦手語が多くても20問中7問を分散し、待っていた語から復習", () => {
+  const pool = W.poolForGrades([10]), date = day("2026-12-18");
+  const seen = pool.slice(0,30).map(q => q.id).reverse();
+  const weak = Object.fromEntries(seen.map(id => [id,[0,"2026-12-18",1]]));
+  const history = W.historyOf({seen,weak},date);
+  const ids = W.pickQuestions(pool,weak,22,{history}).slice(0,20).map(q=>q.id);
+  assert.deepEqual(plain(ids.filter(id => weak[id])),plain(seen.slice(0,7)));
+  for (const [i,id] of ids.entries()) assert.equal(!!weak[id], i%3===1);
+});
+
 test("出題: 件数どおり・重複なし・除外が効く・同じシードで同じ・苦手は期日がきたものを1/3まで", () => {
   const pool = W.poolForGrades([9, 8]); const date = day("2026-12-18");
   const a = W.pickQuestions(pool, {}, 30, { rng: W.mulberry32(1), date });
@@ -160,6 +188,29 @@ test("かな・級の定数: 敵の級は読みデータにあり、けいこの
   for (const enemy of DATA.enemies) assert.ok(enemy.grades.every((grade) => W.GRADES.includes(grade)) && W.poolForEnemy(enemy).length > 100, enemy.id);
   assert.deepEqual(plain(DATA.keiko.grades), plain(W.GRADES));
   assert.equal(DATA.stageId, "battle");
+});
+
+test("銅・銀・金・虹の境界は各ボス共通で、10回以降も回数が伸びる", () => {
+  for (const [count,label,next] of [[0,undefined,1],[1,"銅",3],[2,"銅",3],[3,"銀",5],[5,"金",10],[9,"金",10],[10,"虹",undefined],[21,"虹",undefined]]) {
+    const p=W.victories({book:[],wins:{a:{count}}},"a");
+    assert.equal(p.count,count); assert.equal(p.seal?.label,label); assert.equal(p.next?.at,next);
+  }
+});
+
+test("桜印は各級10語ごと。重複や未完で増えず、制覇には全対象語が必要", () => {
+  const ids = W.poolForGrades([10,9]).map(q=>q.id);
+  const ten = W.poolForGrades([10]).length;
+  const measure = readIds => W.progressForGrades(W.historyOf({readIds}),[10,9]);
+  assert.equal(measure([...ids.slice(0,9),ids[0],ids[ten]]).flowers,0);
+  assert.equal(measure(ids.slice(0,10)).flowers,1);
+  assert.deepEqual(plain(measure(ids.slice(0,ten)).completeGrades),[10]);
+  assert.equal(measure(ids.slice(0,-1)).complete,false);
+  assert.equal(measure(ids).complete,true);
+  const full = W.progressForGrades(W.historyOf({readIds:W.poolForGrades().map(q=>q.id)}), W.GRADES);
+  assert.equal(full.completeGrades.length,12);
+  assert.equal(full.read,4747);
+  const history = W.historyOf({seen:ids, readIds:ids.slice(0,-1)});
+  assert.equal(W.pickQuestions(W.poolForGrades([10,9]),{},20,{history})[0].id,ids.at(-1));
 });
 
 console.log(`OK kanji battle words: ${tests} tests`);
