@@ -1,4 +1,4 @@
-const APP_VERSION = "1.16.0";
+const APP_VERSION = "1.17.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -344,6 +344,12 @@ const NindaApp = globalThis.NindaApp = (function () {
       meta: trainingMeta(stage, { kind: stage.training[stage.training.length - 1].kind, count: CURRICULUM_DATA.review.counts[stage.training[stage.training.length - 1].kind] }),
       run() { closeMenuModal(false); TrainingManager.start(stage.id, "review"); }
     });
+    // 「漢字の陣」のけいこは、最初から(どの級からでも)あそべる。ゲージも時間もない。
+    if (stage.type === "kyu") cards.push({
+      id: "kanji-keiko", name: `${KANJI_BATTLE_DATA.label}「${KANJI_BATTLE_DATA.text.keikoName}」`, desc: KANJI_BATTLE_DATA.text.keikoDesc,
+      meta: `${KANJI_BATTLE_DATA.keiko.questions}語 ／ 10〜5級の漢字`,
+      run() { KanjiBattleManager.openKeiko(); }
+    });
     const examLocked = !teacher && !save.practicedStages.includes(stage.id);
     cards.push({
       id: "exam",
@@ -382,6 +388,7 @@ const NindaApp = globalThis.NindaApp = (function () {
             return;
           }
           if (menu.kind === "courier") { NinjaGameManager.openCourses(); return; }
+          if (menu.kind === "battle") { KanjiBattleManager.open(); return; }
           if (menu.kind === "literature") { LiteratureManager.open(); return; }
           closeMenuModal(false);
           ExamManager.startJissen(menu.id);
@@ -557,6 +564,7 @@ const NindaApp = globalThis.NindaApp = (function () {
   function jissenMeta(menu) {
     if (menu.kind === "literature") return UI_TEXT.literature.catalog;
     if (menu.kind === "courier") return `${GAME_DATA.courses.length}${UI_TEXT.courier.courses}`;
+    if (menu.kind === "battle") return `${KANJI_BATTLE_DATA.enemies.length}体の敵 ／ けいこあり`;
     if (menu.kind === "banzuke") return `${RANK_DATA.banzuke.seconds}びょう ／ ${RANK_DATA.banzuke.courses.length}つの道`;
     if (menu.seconds) return `${menu.seconds}びょう`;
     if (menu.items) return `${menu.items}語`;

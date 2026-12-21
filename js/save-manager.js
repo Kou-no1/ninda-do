@@ -44,6 +44,7 @@ const SaveManager = globalThis.SaveManager = (function () {
       learning: LearningManager.emptyState(),
       game: NinjaGameManager.emptyProgress(),
       garden: { selected: "", growth: {} },
+      battle: { v: 1, weak: {}, best: {}, book: [] },
       examAttempts: {},
       weakTargets: [],
       best: { shippuScore: 0, kpm: 0, rhythm: "—", combo: 0, banzuke: {}, courier: {}, lanternCourier: {} },
@@ -73,6 +74,30 @@ const SaveManager = globalThis.SaveManager = (function () {
       garden.growth[id] = Number.isFinite(stage) ? Math.max(0, Math.min(stages.length - 1, Math.floor(stage))) : 0;
     }
     return garden;
+  }
+
+  // 漢字の陣の保存欄。読めなかった語だけを(多くても weakMax 件)記録する。
+  //   weak: { 語ID: [段 0〜6, 次に出す日, まちがえた回数] }  best: { 敵ID: 最高スコア }  book: [たおした敵のID]
+  function normalizeBattle(value) {
+    const battle = { v: 1, weak: {}, best: {}, book: [] };
+    if (!value || typeof value !== "object" || Array.isArray(value)) return battle;
+    const data = typeof KANJI_BATTLE_DATA !== "undefined" ? KANJI_BATTLE_DATA : null;
+    const enemyIds = data ? data.enemies.map((enemy) => enemy.id) : [];
+    const weakMax = data ? data.srs.weakMax : 200;
+    const weak = value.weak && typeof value.weak === "object" && !Array.isArray(value.weak) ? value.weak : {};
+    for (const [id, record] of Object.entries(weak)) {
+      if (Object.keys(battle.weak).length >= weakMax) break;
+      if (!/^g(10|[5-9])-yomi-\d{1,5}$/.test(id) || !Array.isArray(record) || record.length !== 3) continue;
+      const [level, due, wrong] = record;
+      if (!Number.isInteger(level) || level < 0 || level > 6 || !/^\d{4}-\d{2}-\d{2}$/.test(due) || !Number.isInteger(wrong) || wrong < 1) continue;
+      battle.weak[id] = [level, due, Math.min(wrong, 999)];
+    }
+    const best = value.best && typeof value.best === "object" && !Array.isArray(value.best) ? value.best : {};
+    for (const [id, score] of Object.entries(best)) {
+      if (enemyIds.includes(id) && Number.isSafeInteger(score) && score >= 0) battle.best[id] = score;
+    }
+    battle.book = Array.isArray(value.book) ? [...new Set(value.book.filter((id) => enemyIds.includes(id)))] : [];
+    return battle;
   }
 
   function load() {
@@ -138,6 +163,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     merged.learning = LearningManager.normalizeState(save.learning);
     merged.game = NinjaGameManager.normalizeProgress(save.game);
     merged.garden = normalizeGarden(save.garden);
+    merged.battle = normalizeBattle(save.battle);
     merged.unitStats = Object.fromEntries(Object.entries(save.unitStats || {}).filter(([unit, stat]) =>
       (ROMAJI_TABLE[unit] || FINGER_DATA.keys[unit]) && stat && typeof stat === "object").map(([unit, stat]) =>
       [unit, { attempts: number(stat.attempts), misses: Math.min(number(stat.attempts), number(stat.misses)) }]));

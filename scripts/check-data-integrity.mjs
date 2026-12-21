@@ -33,6 +33,8 @@ const FILES = [
   "data/words/michi-tokujonin.js",
   "data/words/michi-kage.js",
   "data/literature-data.js",
+  "data/kanji-battle-data.js",
+  "data/words/kanji-yomi.js",
   "js/input-engine.js",
   "js/achievement-manager.js"
 ];
@@ -504,6 +506,46 @@ for (const work of literature.works) {
       }
     }
   }
+}
+
+// 漢字の陣(漢字の読みバトル): 語彙データと敵・設定の整合
+{
+  const { KANJI_YOMI, KANJI_BATTLE_DATA } = context;
+  const allKeys = "abcdefghijklmnopqrstuvwxyz-.,".split("");
+  const gradeKeys = Object.keys(KANJI_YOMI.grades).map(Number);
+  ok(KANJI_YOMI.license === "CC BY-SA 4.0" && /JMdict/.test(KANJI_YOMI.source || ""), "NG [kanji-yomi] 出典・ライセンスの表示がありません");
+  ok(/CC BY-SA 4\.0/.test(fs.readFileSync(path.join(ROOT, "data/words/kanji-yomi.js"), "utf8").slice(0, 1200)), "NG [kanji-yomi] 先頭のコメントに CC BY-SA 4.0 の表記がありません");
+  ok(gradeKeys.length === 6 && [10, 9, 8, 7, 6, 5].every((grade) => gradeKeys.includes(grade)), "NG [kanji-yomi] 10〜5級がそろっていません");
+  const yomiIds = new Set(); const yomiWords = new Set();
+  for (const grade of gradeKeys) {
+    const list = KANJI_YOMI.grades[grade];
+    ok(list.length === KANJI_YOMI.counts[grade] && list.length > 0, `NG [kanji-yomi:${grade}] 件数が counts と合いません`);
+    for (const row of list) {
+      const [id, word, reading] = row;
+      ok(row.length === 3 && new RegExp(`^g${grade}-yomi-\\d+$`).test(id), `NG [kanji-yomi:${grade}] ID が不正です ${id}`);
+      ok(!yomiIds.has(id) && !yomiWords.has(word), `NG [kanji-yomi:${grade}] ${id} ${word} が重複しています`);
+      yomiIds.add(id); yomiWords.add(word);
+      ok(typeof word === "string" && word.length > 0 && !kanaRe.test(word), `NG [kanji-yomi:${id}] 語に漢字がありません`);
+      ok(typeof reading === "string" && /^[ぁ-んー]+$/.test(reading) && InputEngine.isTypeable(reading, allKeys), `NG [kanji-yomi:${id}] "${reading}" は入力エンジンで打てません`);
+    }
+  }
+  ok(KANJI_BATTLE_DATA.stageId === "battle" && !STAGES.some((stage) => stage.id === "battle"), "NG [kanji-battle] stageId は昇段・級の判定と重ならない \"battle\" である必要があります");
+  ok(validDanIds.has(KANJI_BATTLE_DATA.unlockDan), "NG [kanji-battle] unlockDan が段位に存在しません");
+  ok(RANK_DATA.jissenMenu.some((menu) => menu.kind === "battle" && menu.id === KANJI_BATTLE_DATA.id), "NG [kanji-battle] 実戦の間に入口がありません");
+  ok(KANJI_BATTLE_DATA.enemies.length === 4 && uniqueItems(KANJI_BATTLE_DATA.enemies.map((enemy) => enemy.id)), "NG [kanji-battle] 敵は4体で、IDが重複してはいけません");
+  let previousHp = 0;
+  for (const enemy of KANJI_BATTLE_DATA.enemies) {
+    ok(enemy.name && enemy.artId && Number.isInteger(enemy.hp) && enemy.hp > previousHp, `NG [kanji-battle:${enemy.id}] 名前・artId・HP(順に増える整数)が不正です`);
+    previousHp = enemy.hp;
+    ok(enemy.attack && enemy.attack.baseMs > 0 && enemy.attack.perKeyMs > 0 && Number.isInteger(enemy.attack.power) && enemy.attack.power >= 1, `NG [kanji-battle:${enemy.id}] 攻撃間隔・被弾が不正です`);
+    ok(Array.isArray(enemy.grades) && enemy.grades.length > 0 && enemy.grades.every((grade) => gradeKeys.includes(grade)), `NG [kanji-battle:${enemy.id}] grades が不正です`);
+    ok(Number.isInteger(enemy.score) && enemy.score > 0, `NG [kanji-battle:${enemy.id}] score が不正です`);
+  }
+  const damage = KANJI_BATTLE_DATA.damage;
+  ok(["perUnit", "finishBase", "finishPerUnit", "fastBonus", "comboStep", "comboMax", "hintRate"].every((key) => Number.isFinite(damage[key]) && damage[key] >= 0) && damage.hintRate > 0 && damage.hintRate <= 1, "NG [kanji-battle] ダメージ定数が不正です");
+  ok(KANJI_BATTLE_DATA.player.life >= 1 && KANJI_BATTLE_DATA.battle.limitSeconds > 0 && KANJI_BATTLE_DATA.keiko.questions >= 1, "NG [kanji-battle] ライフ・時間・けいこの語数が不正です");
+  ok(KANJI_BATTLE_DATA.srs.clearStage >= 1 && KANJI_BATTLE_DATA.srs.clearStage <= 6 && KANJI_BATTLE_DATA.srs.weakMax > 0, "NG [kanji-battle] 苦手語の記録設定が不正です");
+  ok(KANJI_BATTLE_DATA.text.nNotice === "「ん」は n を2回" && KANJI_BATTLE_DATA.text.credit.includes("CC BY-SA 4.0"), "NG [kanji-battle] 「ん」の案内文または出典の文言がありません");
 }
 
 if (errors.length) {

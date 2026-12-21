@@ -1,0 +1,495 @@
+/* Loaded after dojo-design.css. The runner owns the original header and task nodes. */
+#S2.battle-mode { position: relative; width: min(1180px, calc(100% - 32px)); }
+#S2.battle-mode .dojo { display: block; min-height: 0; padding: 0; background: none; }
+#S2.battle-mode .dojo > :not(#battleMount),
+#S2.battle-mode .dojo-print,
+#S2.battle-mode .play-header > :not(.backHome),
+#S2.battle-mode .play-header::after { display: none; }
+#S2.battle-mode .play-header { display: contents; }
+#S2.battle-mode .backHome {
+  position: absolute;
+  z-index: 2;
+  top: calc(clamp(10px, 2.1vh, 24px) + 12px);
+  left: 12px;
+  width: 100px;
+  height: 48px;
+  padding: 0;
+  white-space: nowrap;
+}
+#S2.battle-mode #battleMount { text-align: start; }
+#S2.battle-mode #battleMount [hidden] { display: none !important; }
+#S2.battle-mode .kb-stage { position: relative; }
+#S2.battle-mode #kb-teacher { white-space: nowrap; border: 1px solid var(--chochin); padding: 4px; }
+#S2.battle-mode #battleMount .kb-header .titleGroup { margin-left: 108px; min-width: 0; }
+#S2.battle-mode #battleMount .kb-header .stat-line { justify-content: space-between; flex-wrap: nowrap; white-space: nowrap; }
+#S2.battle-mode .kb-header h1 { overflow-wrap: anywhere; }
+#S2.battle-mode .kb-header .stage { min-width: 0; }
+#S2.battle-mode #battleMount .kb-header .stat-line .hpRow { justify-content: flex-start; }
+#S2.battle-mode #kb-pMax { margin-inline-start: 2px; }
+#S2.battle-mode #battleMount .kb-calm.gauges { grid-template-columns: minmax(0, 520px); justify-content: center; }
+#S2.battle-mode #battleMount .kb-other.damage { left: auto; right: calc(50% + min(106px, 24vw)); }
+#S2.battle-mode .kb-missed { box-shadow: inset 0 -3px var(--shu); }
+#S2.battle-mode .kb-still *, #S2.battle-mode .kb-still *::before, #S2.battle-mode .kb-still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+#S2.battle-mode #battleMount #kb-hint[aria-pressed="true"] { background: var(--action-bg); color: var(--action-text); }
+#S2.battle-mode #battleMount .kb-long.prompt-kanji { font-size: calc(48px * var(--reading-scale, 1)); }
+#S2.battle-mode .prompt-kana { width: 100%; min-height: 0; grid-template-columns: minmax(0,1fr); }
+#S2.battle-mode .prompt-kanji { max-width: 100%; }
+#S2.battle-mode .guide-area .hand-guide svg { width: 100%; }
+#S2.battle-mode .guide-area .key.next .finger-symbol { color: inherit; }
+#S2.battle-mode .guide-area .key { line-height: 1; }
+#S2.battle-mode #battleMount .key:has(.finger-symbol)::after { display: none; }
+#S2.battle-mode .label > b { overflow-wrap: anywhere; }
+#S2.battle-mode .label > span { white-space: nowrap; }
+#S2.battle-mode .gauges > div { min-width: 0; }
+#S2.battle-mode .hints > span { overflow-wrap: anywhere; }
+
+#S2.battle-mode { font-variant-numeric: tabular-nums; }
+#S2.battle-mode #battleMount svg { display: block; }
+#S2.battle-mode #battleMount .icon {
+  height: 21px;
+  width: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  flex: none;
+}
+#S2.battle-mode #battleMount button {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  min-height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+#S2.battle-mode #battleMount button:focus-visible { outline: 2px solid var(--chochin); outline-offset: 2px; }
+#S2.battle-mode #battleMount .sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#S2.battle-mode { --field: clamp(190px,30.6vh,300px); padding: clamp(10px,2.1vh,24px) 0 8px; }
+
+#S2.battle-mode #battleMount .kb-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+  background: var(--yoru-deep);
+  border-block: 1px solid var(--line);
+}
+#S2.battle-mode #battleMount .titleGroup,
+#S2.battle-mode #battleMount .stat-line,
+#S2.battle-mode #battleMount .hpRow,
+#S2.battle-mode #battleMount .statLabel,
+#S2.battle-mode #battleMount .label { display: flex; align-items: center; }
+#S2.battle-mode #battleMount .titleGroup { gap: 12px; border-left: 1px solid var(--line); padding-left: 18px; }
+#S2.battle-mode #battleMount .mark { width: 40px; height: 40px; color: var(--kin); }
+#S2.battle-mode #battleMount h1 { font: 800 24px/1.25 var(--mincho); margin: 0; }
+#S2.battle-mode #battleMount .stage small,
+#S2.battle-mode #battleMount .statLabel { font-size: 13px; font-weight: 700; line-height: 20px; letter-spacing: .04em; color: var(--muted); }
+/* Session time stays with the stage name, separate from the striped attack gauge. */
+#S2.battle-mode #battleMount .kb-stage-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  white-space: nowrap;
+}
+#S2.battle-mode #battleMount #kb-remaining {
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--path-line);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}
+#S2.battle-mode #battleMount #kb-duration {
+  color: var(--tsuki);
+  font-weight: 700;
+}
+#S2.battle-mode #battleMount .stat-line { margin-left: auto; gap: 0; text-align: center; }
+#S2.battle-mode #battleMount .stat-line>div { padding: 0 clamp(16px,2.8vw,35px); border-left: 1px solid var(--line); min-width: 126px; }
+#S2.battle-mode #battleMount .stat-line>div:last-child { padding-right: 0; min-width: 110px; }
+#S2.battle-mode #battleMount .stat-line>div:first-child { border: 0; text-align: left; }
+#S2.battle-mode #battleMount .stat-line b { font-size: 25px; line-height: 1.2; }
+#S2.battle-mode #battleMount .statLabel { justify-content: center; gap: 5px; }
+#S2.battle-mode #battleMount .player .statLabel { justify-content: start; }
+#S2.battle-mode #battleMount .statLabel .icon { width: 16px; height: 16px; }
+#S2.battle-mode #battleMount .player .icon { color: var(--take); }
+#S2.battle-mode #battleMount .of { font-size: 14px; color: var(--muted); padding-left: 3px; }
+#S2.battle-mode #battleMount .combo .statLabel,
+#S2.battle-mode #battleMount .combo b { color: var(--comboText,var(--rank-kin-text)); }
+#S2.battle-mode #battleMount .track { position: relative; overflow: hidden; background: var(--line); height: 10px; border-radius: 2px; }
+#S2.battle-mode #battleMount .track>div { width: 100%; height: 100%; transform-origin: left center; transform: scaleX(var(--kb-fill,0)); }
+#S2.battle-mode #battleMount .hpP { width: clamp(84px,10vw,130px); margin-right: 12px; }
+#S2.battle-mode #battleMount .hpP>div { background: var(--take); }
+
+#S2.battle-mode #battleMount .field {
+  height: var(--field);
+  position: relative;
+  isolation: isolate;
+  background: var(--wood-sky);
+  overflow: hidden;
+}
+#S2.battle-mode #battleMount .scenery,
+#S2.battle-mode #battleMount .print,
+#S2.battle-mode #battleMount #kb-fx,
+#S2.battle-mode #battleMount .aura,
+#S2.battle-mode #battleMount #kb-edge,
+#S2.battle-mode #battleMount .embers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#S2.battle-mode #battleMount .scenery { transform: scale(1.01); }
+#S2.battle-mode #battleMount .scenery:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,var(--wood-ink),transparent 22% 78%,var(--wood-ink));
+  opacity: .27;
+  pointer-events: none;
+}
+#S2.battle-mode #battleMount .aura {
+  background: radial-gradient(ellipse 23% 68% at 50% 61%,#ffde94a6,transparent);
+  opacity: 0;
+  transition: opacity .24s;
+}
+#S2.battle-mode #battleMount[data-tier="1"] .aura { opacity: .33; }
+#S2.battle-mode #battleMount[data-tier="2"] .aura { opacity: .62; }
+#S2.battle-mode #battleMount[data-tier="3"] .aura { opacity: .94; }
+#S2.battle-mode #battleMount .embers { opacity: 0; }
+#S2.battle-mode #battleMount[data-tier="2"] .embers,
+#S2.battle-mode #battleMount[data-tier="3"] .embers { opacity: 1; }
+#S2.battle-mode #battleMount .embers i {
+  position: absolute;
+  background: #ffe6ac;
+  width: 4px;
+  height: 9px;
+  clip-path: polygon(50% 0,100% 70%,50% 100%,0 65%);
+  transform: rotate(26deg);
+}
+#S2.battle-mode #battleMount .enemy { position: absolute; height: 94%; width: 100%; bottom: 1%; display: grid; place-items: center; }
+#S2.battle-mode #battleMount .enemy>svg { height: 100%; width: auto; position: absolute; filter: drop-shadow(0 5px 4px rgba(8,20,30,.32)); }
+#S2.battle-mode #battleMount #kb-comboFx {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  display: flex;
+  gap: 3px;
+  color: var(--wood-amber);
+  background: var(--wood-ink);
+  border-radius: 3px;
+  padding: 4px;
+}
+#S2.battle-mode #battleMount #kb-comboFx:empty { display: none; }
+#S2.battle-mode #battleMount #kb-comboFx svg { width: 23px; height: 23px; }
+
+#S2.battle-mode #battleMount .gauges {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(36px,7vw,92px);
+  padding: 10px max(20px,calc((100% - 920px)/2)) 13px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  align-items: baseline;
+}
+#S2.battle-mode #battleMount .label { gap: 8px; font-size: 16px; margin-bottom: 7px; line-height: 28px; }
+#S2.battle-mode #battleMount .label>span { margin-left: auto; font-size: 14px; color: var(--muted); }
+#S2.battle-mode #battleMount .label strong { font-size: 20px; color: var(--tsuki); }
+#S2.battle-mode #battleMount .hpE>div { transition: transform .16s ease-out; }
+body[data-theme="light"] #S2.battle-mode { --enemyBar: #446d70; --comboText: #744609; }
+#S2.battle-mode #battleMount .hpE>div { background: var(--enemyBar,var(--wood-mist)); }
+#S2.battle-mode #battleMount .timer .icon { color: var(--chochin); }
+#S2.battle-mode #battleMount .timeBar { height: 7px; margin-top: 9px; }
+#S2.battle-mode #battleMount .timeBar>div { background: repeating-linear-gradient(-55deg,var(--chochin) 0 7px,var(--yoru) 7px 9px); }
+#S2.battle-mode #battleMount .urgent .timeBar>div { background: repeating-linear-gradient(-55deg,var(--shu) 0 7px,var(--yoru) 7px 9px); }
+#S2.battle-mode #battleMount .urgent .icon { color: var(--shu); }
+#S2.battle-mode #battleMount .urgent .label b { text-decoration: underline 3px var(--shu); text-underline-offset: 4px; }
+
+#S2.battle-mode #battleMount .task { width: min(760px,100%); margin: clamp(14px,2.3vh,26px) auto 0; text-align: center; }
+#S2.battle-mode #battleMount .prompt-kana {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 11px 12px 14px;
+  background: var(--paper);
+  color: var(--sumi);
+  border-inline: 6px double var(--paper-muted);
+  border-radius: 2px;
+  box-shadow: 0 5px 0 -2px var(--surface),var(--shadow);
+  position: relative;
+}
+#S2.battle-mode #battleMount .prompt-kanji {
+  color: var(--sumi);
+  display: block;
+  font-size: calc(clamp(58px,min(7vw,10vh),88px) * var(--reading-scale,1));
+  font-weight: 800;
+  line-height: var(--prompt-leading,1.22);
+  letter-spacing: .08em;
+  text-indent: .08em;
+}
+#S2.battle-mode #battleMount .prompt-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: .36em;
+  font-size: 23px;
+  line-height: 1.33;
+  font-weight: 700;
+  min-height: 32px;
+}
+#S2.battle-mode #battleMount .unit {
+  display: inline-grid;
+  align-items: center;
+  min-width: 1.42em;
+  min-height: 1.44em;
+  border-bottom: 2px solid #aea18b;
+}
+#S2.battle-mode #battleMount .unit.pending { border-bottom-color: var(--paper-muted); }
+#S2.battle-mode #battleMount .unit.done { color: var(--paper-muted); border-bottom-color: transparent; }
+#S2.battle-mode #battleMount .unit.current {
+  box-shadow: inset 0 -3px var(--chochin);
+  background: rgba(232,163,61,.17);
+  border-color: transparent;
+  border-radius: 2px;
+}
+#S2.battle-mode #battleMount .romaji-guide {
+  margin: 9px auto 7px;
+  min-height: 44px;
+  line-height: 44px;
+  font-size: 28px;
+  letter-spacing: .05em;
+  overflow-wrap: anywhere;
+  position: relative;
+}
+#S2.battle-mode #battleMount .typed {
+  color: var(--tsuki);
+  font-weight: 700;
+  text-decoration: underline var(--take) 2px;
+  text-underline-offset: 6px;
+}
+#S2.battle-mode #battleMount #kb-caret {
+  height: 1em;
+  border-left: 3px solid var(--chochin);
+  display: inline-block;
+  vertical-align: -.14em;
+  margin: 0 .1em;
+}
+#S2.battle-mode #battleMount .rest { color: var(--muted); }
+#S2.battle-mode #battleMount .rest em { font-style: normal; color: var(--tsuki); border-bottom: 3px solid var(--chochin); font-weight: 700; }
+#S2.battle-mode #battleMount .hints {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-block: 1px solid var(--line);
+  padding: 5px 0 5px 12px;
+  gap: 10px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.55;
+}
+#S2.battle-mode #battleMount .hints button { min-height: 48px; color: var(--tsuki); border-color: var(--button-edge); flex: none; }
+#S2.battle-mode #battleMount .hints button:not([aria-pressed=true]) .icon { color: var(--chochin); }
+
+#S2.battle-mode #battleMount .guide-area:not(:empty) {
+  position: absolute;
+  inset: 0 0 auto;
+  width: min(760px,100%);
+  height: var(--field);
+  margin-inline: auto;
+  padding-inline: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+#S2.battle-mode #battleMount .guide-area .keyboard {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 3px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  gap: 3px;
+  justify-content: stretch;
+}
+#S2.battle-mode #battleMount .guide-area .key {
+  width: 7.4%;
+  height: 32px;
+  position: relative;
+  border: 1px solid var(--line) !important;
+  border-bottom: 3px solid var(--finger-ink) !important;
+  border-radius: 4px;
+}
+#S2.battle-mode #battleMount .guide-area .key.next {
+  background: var(--action-bg);
+  color: var(--action-text);
+  outline: 2px solid var(--chochin);
+  outline-offset: 1px;
+}
+#S2.battle-mode #battleMount .guide-area .hand-guide { width: 32%; }
+#S2.battle-mode #battleMount .guide-area :is([data-key="f"],
+#S2.battle-mode #battleMount [data-key="j"])::after { content: ""; position: absolute; bottom: 2px; width: 8px; height: 2px; background: currentColor; }
+#S2.battle-mode #battleMount .key-row { gap: 3px; }
+
+#S2.battle-mode #battleMount #kb-fx>* { position: absolute; pointer-events: none; }
+#S2.battle-mode #battleMount .cut { left: 50%; top: 50%; height: 18px; width: min(330px,78vw); filter: drop-shadow(0 0 8px #ffbf55); }
+#S2.battle-mode #battleMount .cut:before {
+  content: "";
+  background: linear-gradient(#ffdc7f,#fffde1 38% 62%,#ec8b34);
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 84%,31% 24%,58% 3%,100% 15%,59% 68%,28% 75%);
+}
+#S2.battle-mode #battleMount .cut.single { width: min(154px,46vw); height: 6px; }
+#S2.battle-mode #battleMount .spark {
+  left: 50%;
+  top: 49%;
+  height: 4px;
+  width: 14px;
+  background: #fbe0a0;
+  clip-path: polygon(0 56%,75% 0,100% 50%,75% 100%);
+}
+#S2.battle-mode #battleMount .damage {
+  top: 37%;
+  left: calc(50% + min(106px,24vw));
+  font-weight: 900;
+  line-height: 1;
+  color: #fff1be;
+  font-size: clamp(28px,4.8vw,56px);
+  text-shadow: 0 3px 0 #142331,0 0 5px #142331;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #142331;
+}
+#S2.battle-mode #battleMount #kb-edge { box-shadow: inset 0 0 46px 12px var(--shu); opacity: 0; }
+
+@media(prefers-reduced-motion:reduce) {
+  #S2.battle-mode #battleMount * { transition: none !important; animation: none !important; }
+}
+
+@media(max-width:1080px) {
+  #S2.battle-mode #battleMount .stat-line>div { padding: 0 17px; min-width: 108px; }
+  #S2.battle-mode #battleMount .stat-line>div:last-child { min-width: 86px; }
+  #S2.battle-mode #battleMount .titleGroup { gap: 8px; padding-left: 14px; }
+  #S2.battle-mode #battleMount .kb-header { gap: 12px; padding-inline: 10px; }
+}
+
+@media(max-width:900px) {
+  #S2.battle-mode #battleMount .mark { display: none; }
+  #S2.battle-mode #battleMount .hpP { width: 70px; margin-right: 6px; }
+  #S2.battle-mode #battleMount .stat-line>div { min-width: 90px; padding-inline: 11px; }
+  #S2.battle-mode #battleMount .stat-line b { font-size: 21px; }
+  #S2.battle-mode #battleMount h1 { font-size: 22px; }
+}
+
+@media(max-width:759px) {
+  #S2.battle-mode #battleMount .kb-header { flex-wrap: wrap; padding: 7px 10px; gap: 8px; }
+  #S2.battle-mode #battleMount .titleGroup { flex: 1; }
+  #S2.battle-mode #battleMount .stat-line { flex: 1 0 100%; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 6px; }
+  #S2.battle-mode #battleMount .stat-line>div { flex: auto; min-width: 0; padding: 0 8px; }
+  #S2.battle-mode #battleMount .stat-line>div:last-child { min-width: 0; }
+  #S2.battle-mode #battleMount .hpP { width: clamp(46px,14vw,104px); }
+  #S2.battle-mode #battleMount .stat-line>div:first-child { padding-left: 0; }
+  #S2.battle-mode #battleMount .statLabel,
+  #S2.battle-mode #battleMount .of { font-size: 12px; }
+  #S2.battle-mode { --field: clamp(154px,25vh,220px); }
+  #S2.battle-mode #battleMount .gauges { gap: 14px; padding: 7px 10px 11px; }
+  #S2.battle-mode #battleMount .label {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    line-height: 1.25;
+    font-size: 14px;
+    gap: 2px 3px;
+    margin-bottom: 5px;
+  }
+  #S2.battle-mode #battleMount .label>span { grid-column: 1/3; margin: 0; font-size: 13px; }
+  #S2.battle-mode #battleMount .label .icon { width: 16px; height: 16px; }
+  #S2.battle-mode #battleMount .label strong { font-size: 17px; }
+  #S2.battle-mode #battleMount .timeBar { margin-top: 8px; }
+  #S2.battle-mode #battleMount .prompt-progress { font-size: 20px; }
+  #S2.battle-mode #battleMount .hints { font-size: 14px; padding-left: 3px; }
+  #S2.battle-mode #battleMount .hints button { padding: 8px; }
+  #S2.battle-mode { width: calc(100% - 20px); }
+  #S2.battle-mode #battleMount .guide-area:not(:empty) { flex-direction: column; gap: 2px; padding: 0 4px; }
+  #S2.battle-mode #battleMount .guide-area .keyboard { width: 100%; flex: 0 1 auto; padding: 2px; }
+  #S2.battle-mode #battleMount .guide-area .key { height: clamp(23px,3.3vh,30px); font-size: 14px; }
+  #S2.battle-mode #battleMount .guide-area .hand-guide { width: clamp(138px,21vh,190px); }
+  #S2.battle-mode #battleMount .romaji-guide { font-size: 24px; }
+}
+
+@media(max-width:405px) {
+  #S2.battle-mode #battleMount .statLabel { letter-spacing: 0; }
+  #S2.battle-mode #battleMount .hpP { width: 36px; }
+  #S2.battle-mode #battleMount .stat-line b { font-size: 18px; }
+  #S2.battle-mode #battleMount .stat-line>div { padding-inline: 5px; }
+  #S2.battle-mode #battleMount .of { font-size: 11px; }
+  #S2.battle-mode #battleMount .titleGroup { padding-left: 9px; }
+  #S2.battle-mode #battleMount .stage h1 { font-size: 19px; }
+  #S2.battle-mode #battleMount .label { font-size: 13px; }
+  #S2.battle-mode #battleMount .prompt-kanji { font-size: 50px; }
+}
+
+@media(max-height:670px) and (min-width:760px) {
+  #S2.battle-mode { --field: 168px; padding-top: 6px; }
+  #S2.battle-mode #battleMount .kb-header { padding-block: 6px; }
+  #S2.battle-mode #battleMount .task { margin-top: 10px; }
+  #S2.battle-mode #battleMount .prompt-kanji { font-size: 60px; }
+  #S2.battle-mode #battleMount .prompt-kana { padding-block: 6px; gap: 3px; }
+  #S2.battle-mode #battleMount .romaji-guide { margin: 4px auto; }
+  #S2.battle-mode #battleMount .gauges { padding-block: 5px 9px; }
+}
+
+@media(forced-colors:active) {
+  #S2.battle-mode #battleMount .print,
+  #S2.battle-mode #battleMount .aura,
+  #S2.battle-mode #battleMount .embers,
+  #S2.battle-mode #battleMount #kb-edge { display: none; }
+  #S2.battle-mode #battleMount .track { border: 1px solid CanvasText; }
+  #S2.battle-mode #battleMount .track>div { background: Highlight; forced-color-adjust: none; }
+  #S2.battle-mode #battleMount .timeBar { border-style: dashed; }
+  #S2.battle-mode #battleMount .unit.current,
+  #S2.battle-mode #battleMount .key.next { outline: 3px double Highlight; }
+  #S2.battle-mode #battleMount .damage { color: CanvasText; background: Canvas; -webkit-text-stroke: 0; }
+  #S2.battle-mode #battleMount .typed { text-decoration: underline; }
+}
+
+@media(min-width:760px) and (max-height:745px) {
+  #S2.battle-mode { --field: clamp(164px,26vh,205px); }
+  #S2.battle-mode #battleMount .task { margin-top: 12px; }
+  #S2.battle-mode #battleMount .prompt-kana { padding-block: 8px; }
+}
+
+@media (min-width:760px) and (max-height:670px) {
+  #S2.battle-mode .backHome { top: 14px; }
+}
+@media (max-width:759px) {
+  #S2.battle-mode .backHome { left: 6px; top: calc(clamp(10px,2.1vh,24px) + 8px); width: 84px; }
+  #S2.battle-mode #battleMount .kb-header .titleGroup { margin-left: 88px; }
+  #S2.battle-mode #battleMount .kb-header #kb-teacher { font-size: 11px; }
+  #S2.battle-mode #battleMount .kb-header .titleGroup { flex-basis: 98px; }
+  #S2.battle-mode #battleMount .guide-area .key:has(.finger-symbol) { font-size: 11px; min-height: 24px; }
+  #S2.battle-mode #battleMount .guide-area .finger-symbol { font-size: 9px; white-space: nowrap; }
+}
+
+@media (max-width: 900px) {
+  #S2.battle-mode #battleMount .kb-stage-meta { column-gap: 5px; }
+  #S2.battle-mode #battleMount #kb-remaining { padding-inline-start: 5px; }
+  #S2.battle-mode #battleMount .kb-stage-meta small { font-size: 12px; }
+}
+
+@media (max-width:759px) and (max-height:670px) {
+  #S2.battle-mode #battleMount .kb-header { padding-block: 4px; row-gap: 4px; }
+  #S2.battle-mode #battleMount .task { margin-top: 5px; }
+  #S2.battle-mode #battleMount .prompt-kana { padding-block: 4px; gap: 2px; }
+  #S2.battle-mode #battleMount .prompt-kanji { font-size: 48px; }
+  #S2.battle-mode #battleMount .romaji-guide { margin: 3px auto; }
+  #S2.battle-mode #battleMount .gauges { padding-block: 4px 7px; }
+}

@@ -79,6 +79,9 @@ v1.12.1で金子みすゞ「私と小鳥と鈴と」「星とたんぽぽ」「�
 node scripts/check-data-integrity.mjs
 node scripts/check-system-regressions.mjs
 node scripts/check-browser-regressions.mjs
+node scripts/check-kanji-battle-words.mjs
+node scripts/check-kanji-battle-engine.mjs
+node scripts/check-kanji-battle-flow.mjs
 ```
 
 最初の2本はNode18以上・依存0。ブラウザ検証はNode22以上とChrome/Edgeを使い、必要なら`CHROME_PATH`を指定します。独立した一時プロファイルで実行し、普段のセーブには触れません。証跡は表示された一時フォルダへ保存します。
@@ -110,5 +113,6 @@ node scripts/check-browser-regressions.mjs
 | 1.14.0 | 巻物便「灯つなぎ便」・提灯による延長・同じ道で自己ベストに再挑戦 | c33a7bb（実装） |
 | 1.15.0 | 月下の里と道場の画面刷新・左右の指と次のキーの視認性改善 | cd106d5（実装） |
 | 1.16.0 | ホーム画面からの起動・オフライン修行と印刷・授業を中断しない更新 | c880515（実装） |
+| 1.17.0 | 読みバトル「漢字の陣」・けいこと実戦・3,034語の読み | f5493b0（実装） |
 
 配信資産を変更する際は機能追加ならminor、修正ならpatchを上げ、`js/main.js`の`APP_VERSION`と`sw.js`の`RELEASE`をそろえます。新しい実行資産は`sw.js`の一覧にも追加してください。`node scripts/check-system-regressions.mjs`で一覧と版の整合を、`node scripts/check-browser-regressions.mjs "PWA installs"`でオフライン起動と更新を検査できます。
