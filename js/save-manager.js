@@ -87,7 +87,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     const weak = value.weak && typeof value.weak === "object" && !Array.isArray(value.weak) ? value.weak : {};
     for (const [id, record] of Object.entries(weak)) {
       if (Object.keys(battle.weak).length >= weakMax) break;
-      if (!/^g(10|[5-9])-yomi-\d{1,5}$/.test(id) || !Array.isArray(record) || record.length !== 3) continue;
+      if (!/^g(10|[1-9]|[12]\.5)-yomi-\d{1,10}$/.test(id) || !Array.isArray(record) || record.length !== 3) continue;
       const [level, due, wrong] = record;
       if (!Number.isInteger(level) || level < 0 || level > 6 || !/^\d{4}-\d{2}-\d{2}$/.test(due) || !Number.isInteger(wrong) || wrong < 1) continue;
       battle.weak[id] = [level, due, Math.min(wrong, 999)];

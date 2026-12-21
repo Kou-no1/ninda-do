@@ -35,7 +35,10 @@ test("PWA release and fixed offline list match the application, manifest and ins
   const {assets, RELEASE} = vm.runInContext("({assets, RELEASE})", ctx);
   assert.equal(RELEASE, vm.runInContext("APP_VERSION", fixture().context));
   const manifest = JSON.parse(fs.readFileSync(path.join(root,"manifest.webmanifest"),"utf8"));
-  const files = [...new Set([...scripts,"index.html","poster.html","style.css","dojo-design.css","kanji-battle.css","game-preview.css","manifest.webmanifest","favicon.svg",
+  const files = [...new Set([...scripts,"index.html","poster.html","style.css","dojo-design.css","kanji-battle.css","game-preview.css","reward-celebration.css","manifest.webmanifest","favicon.svg",
+  "assets/enemies/kamifubuki.webp", "assets/enemies/kanji-daimaou.webp", "assets/enemies/karakuri-fude.webp",
+  "assets/enemies/keiko-dummy.webp", "assets/enemies/kuro-byobu.webp", "assets/enemies/oo-suzuri.webp",
+  "assets/enemies/shikkoku-tengu.webp", "assets/enemies/sumi-kozo.webp", "assets/enemies/yoto-kagura.webp",
     "media/kanji-hero.webm", "media/kanji-hero.mp4", "media/kanji-hero-poster.webp", "icons/ninda-180.png",...manifest.icons.map(icon=>icon.src)])];
   assert.deepEqual(Array.from(assets).sort(), files.map(file=>new URL(file,base).href).sort());
   for (const file of files) assert.ok(fs.statSync(path.join(root,file)).size > 0, file);

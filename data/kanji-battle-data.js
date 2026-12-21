@@ -7,7 +7,7 @@ const KANJI_BATTLE_DATA = globalThis.KANJI_BATTLE_DATA = {
   unlockDan: "genin",       // 攻撃ゲージあり「実戦バトル」の解放段。けいこは最初から遊べる。
   player: { life: 5 },
   battle: { limitSeconds: 180, questionsPerPick: 40, weakRatio: 1 / 3 },
-  keiko: { questions: 10, enemyId: "keiko-ningyo", grades: [10, 9, 8, 7, 6, 5] },
+  keiko: { questions: 10, enemyId: "keiko-ningyo", grades: [10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1] },
   // 1語を打ち切った時にまとめて与えるダメージ:
   //   total = round((perUnit×かな数 + (finishBase + finishPerUnit×かな数) × 速さ倍率 × 連撃倍率) × ヒント倍率)
   //   速さ倍率 = 1 + fastBonus × (敵ゲージののこり割合 0〜1)  連撃倍率 = 1 + min(comboMax, comboStep × 直前までの連撃数)
@@ -20,17 +20,39 @@ const KANJI_BATTLE_DATA = globalThis.KANJI_BATTLE_DATA = {
   // 語の復習の記録(苦手な語だけを保存する)。段が clearStage に届いたら「おぼえた」として記録から消す。
   srs: { intervals: [0, 1, 2, 4, 7, 15, 30], clearStage: 3, weakMax: 200 },
   score: { defeatBonus: true, lifeBonus: 50 },
-  // 敵の名まえ・絵のIDは仮。絵は Astra の KanjiBattleView が artId で描きわける。
+  gradeLabel(grade) { return (Number.isInteger(grade) ? grade : "準"+Math.floor(grade))+"級"; },
+  // The menu, preview and direct start share the same gate. Old book IDs stay valid.
+  enemyGate(enemy, save) {
+    const index = this.enemies.indexOf(enemy);
+    const ranked = RANK_DATA.dans.some(r => r.id === save.dan);
+    const book = save.battle?.book || [];
+    // Old saves may contain out-of-order victories. Keep them and reveal only the continuous path.
+    const first = this.enemies.findIndex(e => !book.includes(e.id));
+    const cleared = first < 0 ? this.enemies.length : first;
+    const unlocked = index >= 0 && (!!save.settings?.teacherMode || (ranked && index <= cleared));
+    const prior = this.enemies[index-1];
+    const label = !prior ? "下忍" : ranked && index === cleared+1
+      ? prior.name.split("（")[0]+"を撃破" : "第"+index+"戦をクリア";
+    return {unlocked,label,index,cleared};
+  },
   // attack: 1問ごとの攻撃間隔(ms) = baseMs + perKeyMs × 打つキーの数。power は被弾で減るライフ。
   enemies: [
-    { id: "sumi-kozo", name: "すみこぞう", artId: "sumi-kozo", rank: "下忍", hp: 60, grades: [10, 9, 8],
+    { id: "sumi-kozo", name: "すみこぞう", artId: "sumi-kozo", rank: "下忍", hp: 60, grades: [10, 9],
       attack: { baseMs: 7000, perKeyMs: 900, power: 1 }, score: 100, bookName: "すみこぞう" },
-    { id: "kami-fubuki", name: "かみふぶき", artId: "kamifubuki", rank: "下忍", hp: 100, grades: [9, 8, 7],
+    { id: "kami-fubuki", name: "かみふぶき", artId: "kamifubuki", rank: "下忍", hp: 100, grades: [8, 7],
       attack: { baseMs: 6000, perKeyMs: 750, power: 1 }, score: 200, bookName: "かみふぶき" },
-    { id: "karakuri-fude", name: "からくり筆", artId: "karakuri-fude", rank: "中忍", hp: 140, grades: [8, 7, 6],
+    { id: "karakuri-fude", name: "からくり筆", artId: "karakuri-fude", rank: "下忍", hp: 140, grades: [6],
       attack: { baseMs: 5500, perKeyMs: 700, power: 1 }, score: 300, bookName: "からくり筆" },
-    { id: "oo-suzuri", name: "大すずり", artId: "oo-suzuri", rank: "上忍", hp: 180, grades: [7, 6, 5],
-      attack: { baseMs: 5500, perKeyMs: 600, power: 2 }, score: 500, bookName: "大すずり" }
+    { id: "oo-suzuri", name: "大すずり", artId: "oo-suzuri", rank: "下忍", hp: 180, grades: [5],
+      attack: { baseMs: 5500, perKeyMs: 600, power: 2 }, score: 500, bookName: "大すずり" },
+    { id:"kuro-byobu", name:"黒屏風（くろびょうぶ）", artId:"kuro-byobu", rank:"中忍",
+      hp:210, grades:[4,3], attack:{baseMs:8200,perKeyMs:800,power:1}, score:650 },
+    { id:"yoto-kagura", name:"妖刀かぐら", artId:"yoto-kagura", rank:"上忍",
+      hp:240, grades:[2.5,2], attack:{baseMs:9000,perKeyMs:850,power:1}, score:800 },
+    { id:"shikkoku-tengu", name:"漆黒天狗", artId:"shikkoku-tengu", rank:"達人",
+      hp:270, grades:[1.5], attack:{baseMs:11000,perKeyMs:950,power:1}, score:1000 },
+    { id:"kanji-daimaou", name:"墨龍（ぼくりゅう）", artId:"kanji-daimaou", rank:"皆伝",
+      hp:300, grades:[1], attack:{baseMs:12500,perKeyMs:1000,power:1}, score:1300 }
   ],
   // けいこの相手(的)。HPは「語の数」。1語うつごとに1へる。攻撃はしない。
   keikoTarget: { id: "keiko-ningyo", name: "けいこ人形", artId: "keiko-dummy" },

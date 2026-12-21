@@ -493,3 +493,41 @@ body[data-theme="light"] #S2.battle-mode { --enemyBar: #446d70; --comboText: #74
   #S2.battle-mode #battleMount .romaji-guide { margin: 3px auto; }
   #S2.battle-mode #battleMount .gauges { padding-block: 4px 7px; }
 }
+
+/* A paper talisman keeps the original ink wash intact in both themes. */
+#S2.battle-mode #battleMount .enemy > img {
+  display:none;
+  position:absolute;
+  height:100%;
+  max-width:95%;
+  object-fit:contain;
+  background:#f3ebda;
+  outline:3px double #906431;
+  outline-offset:-4px;
+  border-radius:9px;
+  box-shadow:0 3px 8px #10233366,0 0 0 2px #efd296;
+}
+#S2.battle-mode #battleMount .enemy > img:only-child { display:block; }
+body[data-theme="light"] #S2.battle-mode #battleMount .enemy > img {
+  box-shadow:0 3px 9px #52381a42,0 0 0 1px #906431;
+}
+
+#menuModalMount .menu-card:has(> .kb-portrait) {
+  display:grid;
+  grid-template-columns:clamp(68px,10vw,90px) minmax(0,1fr);
+  gap:12px;
+  padding:10px;
+}
+#menuModalMount .menu-card-list:has(.kb-portrait) > [data-menu-card="keiko"] {grid-column:1/-1;min-height:0;}
+#menuModalMount .kb-portrait {
+  display:grid; place-items:center; aspect-ratio:3/4;
+  background:#f5e9d2; border:3px double #ac8040; border-radius:6px; overflow:hidden;
+}
+#menuModalMount .kb-portrait img {width:100%;display:block;}
+#menuModalMount .kb-shadow {
+  background:radial-gradient(circle,#f4d387 0 43%,transparent 44%),linear-gradient(#28435a,#132239);
+}
+#menuModalMount .kb-shadow svg { width:110%; filter:brightness(0); }
+#menuModalMount .kb-shadow svg * { fill:#111;stroke:#111; }
+#menuModalMount .kb-shadow svg ellipse { opacity:0; }
+#menuModalMount .menu-card:has(.kb-portrait) .menu-card-title {font-size:1.06em;flex-wrap:wrap;}

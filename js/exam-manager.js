@@ -64,13 +64,7 @@ const ExamManager = globalThis.ExamManager = (function () {
         const passed = summary.correct > 0 && summary.accuracy >= stage.exam.accuracy;
         state.outcome = { passed, requiredAccuracy: stage.exam.accuracy };
         if (passed) {
-          const beforeScrolls = SaveManager.ensure().scrolls.slice();
           SaveManager.grantStageClear(stage.id, { acc: summary.accuracy });
-          toastNewScrolls(stage, beforeScrolls);
-          if (globalThis.AudioManager) {
-            if (stage.id === "kyu1") AudioManager.rankUp();
-            else AudioManager.pass();
-          }
         } else {
           SaveManager.logEvent("kyu_fail", { id: stage.id, acc: summary.accuracy });
         }
@@ -79,7 +73,7 @@ const ExamManager = globalThis.ExamManager = (function () {
       renderResult(summary, state) {
         const missing = Math.max(0, Math.ceil((state.outcome.requiredAccuracy - summary.accuracy) * 100));
         if (state.outcome.passed) {
-          return `<h2>合格！</h2><p>正確率 ${Math.round(summary.accuracy * 100)}% ／ 気配 ${summary.rhythm}</p><p>${state.config.stageId === "kyu1" ? "免許皆伝。下忍へ昇段し、疾風の術がひらいた！" : "新しい巻物を手に入れた。"}</p>`;
+          return "<h2>合格！</h2>";
         }
         return `<h2>${UI_TEXT.fail}</h2><p>正確率 ${Math.round(summary.accuracy * 100)}% ／ あと ${missing}%</p>`;
       }
@@ -106,7 +100,8 @@ const ExamManager = globalThis.ExamManager = (function () {
     if (!SaveManager.isTeacherMode(save) && !save.practicedDans.includes(save.dan)) { alert(UI_TEXT.noPractice); return; }
     const firstTry = !(save.examAttempts[target.id] || 0);
     SaveManager.update((data) => { data.examAttempts[target.id] = (data.examAttempts[target.id] || 0) + 1; });
-    danRun = { target, phaseIndex: 0, summaries: [], failed: null, firstTry };
+    danRun = { target, phaseIndex: 0, summaries: [], failed: null, firstTry,
+      rewardBefore: globalThis.RewardCelebration?.snapshot(save) };
     NindaApp.showScreen("S3");
     startDanPhase();
   }
@@ -163,7 +158,9 @@ const ExamManager = globalThis.ExamManager = (function () {
             exam: true, passed: true, dan: true, firstTry: run.firstTry, guideLevel: exam.guideLevel,
             totalMiss: run.summaries.reduce((sum, item) => sum + item.summary.miss, 0), phase
           });
-          if (globalThis.AudioManager) AudioManager.rankUp();
+          state.rewardBefore = run.rewardBefore;
+          state.outcome.rank = target;
+          state.outcome.flawless = run.summaries.every(item => item.summary.accuracy === 1 && item.summary.miss === 0);
         } else {
           SaveManager.logEvent("dan_fail", { id: target.id, phase, acc: summary.accuracy, kpm: Math.round(summary.kpm || 0) });
         }
@@ -200,16 +197,6 @@ const ExamManager = globalThis.ExamManager = (function () {
 
   function bestKpm(summaries) {
     return summaries.reduce((best, item) => Math.max(best, item.summary.kpm || 0), 0);
-  }
-
-  function toastNewScrolls(stage, beforeScrolls) {
-    if (SaveManager.isTeacherMode && SaveManager.isTeacherMode()) return;
-    if (!globalThis.AchievementManager || !AchievementManager.toastScroll) return;
-    const awarded = (stage.jutsu || []).slice();
-    if (stage.id === "kyu1") awarded.push("shippu");
-    awarded.filter((id) => !beforeScrolls.includes(id)).forEach((id, index) => {
-      window.setTimeout(() => AchievementManager.toastScroll(id), index * 220);
-    });
   }
 
   function startJissen(menuId) {

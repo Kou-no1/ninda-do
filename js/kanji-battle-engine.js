@@ -208,6 +208,11 @@ const KanjiBattleEngine = globalThis.KanjiBattleEngine = (function () {
   // 終わりにする。won は敵をたおしたあと、lost は ライフ0・時間切れ、aborted は途中でやめたとき。
   function finish(battle, outcome, reason) {
     if (battle.outcome) return battle;
+    // Give the unfinished last word back for review without counting a hit or a miss.
+    if (outcome === "lost" && battle.phase === "typing" && battle.question) {
+      const {word,reading} = battle.question;
+      battle.unfinished = {word,reading};
+    }
     battle.outcome = outcome;
     battle.reason = reason || "";
     battle.phase = outcome;
@@ -231,6 +236,7 @@ const KanjiBattleEngine = globalThis.KanjiBattleEngine = (function () {
       outcome: battle.outcome, reason: battle.reason,
       words: battle.words, damageTotal: battle.damageTotal, score: battle.score,
       maxCombo: battle.maxCombo, lifeLeft: battle.life, maxLife: battle.maxLife,
+      unfinished: battle.unfinished || null,
       results: battle.results.slice(),
       unread: battle.results.filter((entry) => !entry.read)
     };

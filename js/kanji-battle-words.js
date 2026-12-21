@@ -4,7 +4,7 @@
 const KanjiBattleWords = globalThis.KanjiBattleWords = (function () {
   "use strict";
 
-  const GRADES = [10, 9, 8, 7, 6, 5];
+  const GRADES = [10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1];
   const SRS_INTERVALS = Object.freeze([0, 1, 2, 4, 7, 15, 30]);
   let byGrade = null;
   let byIdMap = null;
@@ -14,7 +14,7 @@ const KanjiBattleWords = globalThis.KanjiBattleWords = (function () {
     const [id, word, reading] = row;
     const kanaUnits = InputEngine.segment(reading).map((unit) => unit.kana);
     return {
-      id, wordId: id, word, reading,
+      id, wordId: id, word, reading, hintNote: row[3] || "",
       text: reading,                    // 入力エンジンに渡すのは読み(ひらがな)
       kind: "kanji",
       grade: gradeOf(id),
@@ -25,7 +25,7 @@ const KanjiBattleWords = globalThis.KanjiBattleWords = (function () {
   }
 
   function gradeOf(id) {
-    const match = /^g(\d+)-/.exec(String(id || ""));
+    const match = /^g(\d+(?:\.5)?)-/.exec(String(id || ""));
     return match ? Number(match[1]) : 0;
   }
 

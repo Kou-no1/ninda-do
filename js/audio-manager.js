@@ -41,6 +41,7 @@ const AudioManager = globalThis.AudioManager = (function () {
     osc.connect(gain).connect(ctx.destination);
     osc.start(start);
     osc.stop(start + duration + 0.02);
+    return osc;
   }
 
   function correct() { tone(740, 0.06, "triangle", 0.025); }
@@ -68,6 +69,12 @@ const AudioManager = globalThis.AudioManager = (function () {
     source.stop(start + 0.05);
     tone(1800, 0.025, "triangle", 0.008, 0.01);
   }
+  function reward(joy) {
+    const notes = joy ? [tone(92, .32, "sine", .08), tone(165, .12, "triangle", .03),
+      ...[523,659,784,1046].map((f,i) => tone(f,.36,"sine",.035,.05+i*.085))]
+      : [tone(440,.32,"sine",.017), tone(659,.4,"sine",.014,.15)];
+    return () => notes.forEach(note => note?.stop());
+  }
   function pass() { [523, 659, 784, 1046].forEach((freq, i) => tone(freq, 0.12, "triangle", 0.03, i * 0.08)); }
   function rankUp() {
     tone(100, 0.12, "sine", 0.045, 0);
@@ -86,5 +93,5 @@ const AudioManager = globalThis.AudioManager = (function () {
 
   function cancelSpeech() { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }
 
-  return { init, correct, miss, shuriken, lantern, pass, rankUp, speak, cancelSpeech };
+  return { init, reward, correct, miss, shuriken, lantern, pass, rankUp, speak, cancelSpeech };
 })();

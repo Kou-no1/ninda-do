@@ -1,5 +1,5 @@
 /* 忍打道・漢字の陣 | Classic script. All rules, input and clocks belong to the runner. */
-const KanjiBattleView = (() => {
+const KanjiEnemyArt = (() => {
   "use strict";
 
   // All markup in this section is static. Never interpolate course data into SVG or HTML.
@@ -77,6 +77,38 @@ const KanjiBattleView = (() => {
       <g fill="#57737a"><rect x="43" y="141" width="51" height="48" rx="11"/><rect x="226" y="141" width="51" height="48" rx="11"/></g>
       <path d="M56 151v16m13-16v16m12-16v16m158-16v16m13-16v16m12-16v16" fill="none"/>
     `)],
+    ["kuro-byobu", illustration(`
+      ${feet}
+      <path d="M28 31L90 46 160 18 230 46 292 31V181L230 199 160 176 90 199 28 181Z" stroke="${gold}" fill="#172033"/>
+      <path d="M90 46V198M230 46V198M160 18V176" stroke="#a57940"/>
+      <circle cx="160" cy="94" r="48" fill="${gold}"/>
+      <path d="M29 159L82 101 109 131 158 67 231 146 265 115 291 153V175L230 190 160 166 90 191 28 173Z" fill="#324b56"/>
+      <path d="M83 97Q160 132 237 97L199 158 160 173 121 158Z"/>
+      <path d="M116 119l34 11-5 5-18-3m77-13-34 11 5 5 18-3" fill="${red}" stroke="${gold}"/>${crest}
+    `)],
+    ["yoto-kagura", illustration(`
+      ${scarf}${feet}
+      <path d="M82 202L122 108H198L238 202L160 182Z" fill="#793250" stroke="${gold}"/>
+      <path d="M112 38L160 57 208 38 193 112 160 140 127 112Z" fill="${paper}"/>${eyes}
+      <path d="M138 71L160 32 182 71 160 56Z" fill="${red}"/>
+      <path d="M54 205L251 52Q278 30 279 8Q296 48 231 99L74 219Z" fill="#cee7ea"/>
+      <path d="M80 151L131 215M40 231L104 184" stroke="${gold}" stroke-width="13"/>${crest}
+    `)],
+    ["shikkoku-tengu", illustration(`
+      <path d="M150 123Q47 94 12 13Q2 74 56 121L21 106 78 164 51 158 121 208H199L269 158 242 164 299 106 264 121Q318 74 308 13Q273 94 170 123Z" fill="#25233c" stroke="#b29677"/>
+      ${feet}<path d="M104 156L128 93H192L216 156 160 196Z" fill="#44345b"/>
+      <path d="M104 65L160 41 216 65 195 123 160 142 125 123Z" fill="${red}"/>${eyes}
+      <path d="M154 102L88 127 167 119Z" fill="#ed6b44"/>
+      <path d="M119 54L141 12H179L201 54Z" stroke="${gold}"/>${crest}
+    `)],
+    ["kanji-daimaou", illustration(`
+      <circle cx="160" cy="113" r="103" fill="#592742" stroke="${gold}" stroke-width="7"/>
+      ${feet}<path d="M37 173L64 104 101 92 160 122 219 92 256 104 283 173 237 196 198 178 160 210 122 178 83 196Z" fill="#32445b" stroke="${gold}"/>
+      <path d="M123 87Q56 82 65 9Q89 56 145 47H175Q231 56 255 9Q264 82 197 87Z" fill="${gold}"/>
+      <path d="M90 71L130 56 160 13 190 56 230 71 204 137 160 158 116 137Z"/>
+      ${eyes}<path d="M130 113L146 138 155 121H165L174 138 190 113" fill="${paper}"/>
+      <path d="M50 162L89 140M58 178L97 156M270 162L231 140M262 178L223 156" stroke="${gold}"/>${crest}
+    `)],
     ["keiko-dummy", illustration(`
       <path d="M148 73h24v132h-24Z" fill="#9d693d"/>
       <path d="M107 203h106l22 17H85Z" fill="#c08449"/>
@@ -91,6 +123,11 @@ const KanjiBattleView = (() => {
     `)]
   ]);
 
+  return id => art.get(id);
+})();
+
+const KanjiBattleView = (() => {
+  "use strict";
   const fox = `
     <svg viewBox="0 0 320 236" class="fox" aria-hidden="true" focusable="false">
     <defs>
@@ -434,8 +471,20 @@ const KanjiBattleView = (() => {
     syncMotion();
     const n = nodes;
     if (artId !== enemy.artId || !n.actor.firstChild) {
-      n.actor.innerHTML = art.get(enemy.artId) || fox;
+      n.actor.innerHTML = KanjiEnemyArt(enemy.artId) || fox;
       artId = enemy.artId;
+      // Keep the SVG until the local artwork actually loads. Effects target the parent.
+      if (KanjiEnemyArt(artId)) {
+        const picture = document.createElement("img");
+        picture.alt = "";
+        picture.draggable = false;
+        picture.onload = () => {
+          if (picture.parentNode === n.actor) n.actor.replaceChildren(picture);
+        };
+        picture.onerror = () => picture.remove();
+        n.actor.append(picture);
+        picture.src = "assets/enemies/" + artId + ".webp";
+      }
     }
     text(n.mode, keiko ? "けいこ" : "実戦");
     text(n.trainingTitle, hud.stageName || "漢字の陣");

@@ -272,6 +272,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
       completedItems: 0,
       completedTexts: [],
       persisted: { correct: 0, miss: 0, words: 0, keyStats: {}, unitStats: {}, confusions: {} },
+      rewardBefore: globalThis.RewardCelebration?.snapshot(SaveManager.ensure()),
       previousRecord: SaveManager.ensure().eventLog.slice().reverse().find((entry) => entry.type === "session_end" && entry.completed && entry.id === (config.recordId || config.stageId)),
       comboDisplay: 0,
       comboFading: false,
@@ -570,6 +571,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     openModal({
       title: parsed.title || (isJissen ? "実戦の記録" : "修行の記録"),
       bodyHtml: body,
+      onOpen: mount => globalThis.RewardCelebration?.mount(mount, state, summary),
       actions,
       defaultActionId: "again",
       escapeActionId: "home"
@@ -626,6 +628,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   }
 
   function openModal(options) {
+    globalThis.RewardCelebration?.clear();
     const overlay = byId("resultOverlay");
     const mount = byId("resultModalMount");
     if (!overlay || !mount) return;
@@ -705,6 +708,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   }
 
   function closeModal(restoreFocus) {
+    globalThis.RewardCelebration?.clear();
     if (!modalState) {
       const overlay = byId("resultOverlay");
       const mount = byId("resultModalMount");

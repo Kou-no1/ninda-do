@@ -1,4 +1,4 @@
-const APP_VERSION = "1.19.0";
+const APP_VERSION = "1.21.1";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -403,7 +403,7 @@ const NindaApp = globalThis.NindaApp = (function () {
     // 「漢字の陣」のけいこは、最初から(どの級からでも)あそべる。ゲージも時間もない。
     if (stage.type === "kyu") cards.push({
       id: "kanji-keiko", name: `${KANJI_BATTLE_DATA.label}「${KANJI_BATTLE_DATA.text.keikoName}」`, desc: KANJI_BATTLE_DATA.text.keikoDesc,
-      meta: `${KANJI_BATTLE_DATA.keiko.questions}語 ／ 10〜5級の漢字`,
+      meta: `${KANJI_BATTLE_DATA.keiko.questions}語 ／ 10〜1級の漢字`,
       run() { KanjiBattleManager.openKeiko(); }
     });
     const examLocked = !teacher && !save.practicedStages.includes(stage.id);
@@ -507,13 +507,17 @@ const NindaApp = globalThis.NindaApp = (function () {
     const previousFocus = menuState ? menuState.previousFocus : document.activeElement;
     const actionMap = {};
     const cardsHtml = options.cards.map((card) => {
+      // Locked portraits never load the full artwork, including in the preview.
+      const portrait = !card.portrait ? "" : card.locked
+        ? `<span class="kb-portrait kb-shadow" aria-hidden="true">${KanjiEnemyArt(card.portrait)}</span>`
+        : `<span class="kb-portrait" aria-hidden="true"><img alt="" src="assets/enemies/${escapeHtml(card.portrait)}.webp"></span>`;
       // Only known games offer previews. Exam and replay locks remain inert.
       if ((card.locked || card.sample) && GamePreviewData.game(card.id)) {
         const p = GamePreviewData.progress(card.id, SaveManager.ensure());
         actionMap[card.id] = () => GamePreview.open(card.id, mount.querySelector('[data-menu-card="' + card.id + '"]'));
         return `<button type="button" class="menu-card gp-card" data-menu-card="${escapeHtml(card.id)}"
           data-preview-locked="${!p.unlocked}" aria-haspopup="dialog">
-          <span class="menu-card-main">
+          ${portrait}<span class="menu-card-main">
             <strong class="menu-card-title">${p.unlocked ? "" : lockIcon()}${escapeHtml(p.displayName)}</strong>
             <span><b class="gp-badge">${p.unlockLabel}</b></span>
             <span class="gp-progress">${p.progressText}</span>
@@ -522,7 +526,7 @@ const NindaApp = globalThis.NindaApp = (function () {
       }
       actionMap[card.id] = card.locked ? null : card.run;
       return `<button type="button" class="menu-card ${card.locked ? "locked" : ""}" data-menu-card="${escapeHtml(card.id)}" aria-disabled="${card.locked ? "true" : "false"}">
-        <span class="menu-card-main">
+        ${portrait}<span class="menu-card-main">
           <strong class="menu-card-title">${card.locked ? `${lockIcon()}<span class="visually-hidden">ロック中</span>` : ""}${escapeHtml(card.name)}</strong>
           <span class="menu-card-desc">${escapeHtml(card.desc || "")}</span>
           <span class="menu-card-meta">${escapeHtml(card.meta || "")}</span>

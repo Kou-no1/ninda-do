@@ -21,21 +21,26 @@ function test(name, fn) { fn(); tests += 1; console.log(`OK ${name}`); }
 
 test("語彙データ: 級ごとの件数・ID・読みが正しく、入力エンジンで全語を打てる", () => {
   const grades = Object.keys(KANJI_YOMI.grades).map(Number).sort((a, b) => b - a);
-  assert.deepEqual(grades, [10, 9, 8, 7, 6, 5]);
+  assert.deepEqual(grades, [10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1]);
   const ids = new Set(); const words = new Set(); let total = 0;
   for (const grade of grades) {
     const list = KANJI_YOMI.grades[grade];
     assert.equal(list.length, KANJI_YOMI.counts[grade], `${grade}級の件数`);
     for (const [id, word, reading] of list) {
       total += 1;
-      assert.match(id, new RegExp(`^g${grade}-yomi-\\d+$`));
+      assert.equal(W.gradeOf(id),grade);
+      const session = InputEngine.start(reading);
+      for (const key of InputEngine.preferredRomaji(reading))
+        assert.notEqual(session.handleKey(key),"miss",id);
+      assert.ok(session.isDone(),id);
+      assert.ok(id.startsWith(`g${grade}-yomi-`) && /-yomi-\d+$/.test(id));
       assert.ok(!ids.has(id), `ID重複 ${id}`); ids.add(id);
       assert.ok(!words.has(word), `語の重複 ${word}`); words.add(word);
       assert.match(reading, /^[ぁ-んー]+$/, `${id} ${word} の読み`);
       assert.ok(InputEngine.isTypeable(reading, "abcdefghijklmnopqrstuvwxyz-.,".split("")), `${id} ${word} が打てない`);
     }
   }
-  assert.ok(total >= 3000, `語数 ${total}`);
+  assert.ok(total >= 4600, `語数 ${total}`);
 });
 
 test("語彙データ: 小学生に不適切な語(除外リスト)が残っていない", () => {
