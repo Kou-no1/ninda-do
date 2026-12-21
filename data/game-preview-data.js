@@ -23,7 +23,7 @@ const GamePreviewData = (() => {
     const road = RANK_DATA.banzuke.courses.find(c => c.id === id);
     if (road) return { id, name: road.label, target: road.dan, scene: "shippu" };
     const enemy = KANJI_BATTLE_DATA.enemies.find(e => e.id === id);
-    if (enemy) return { id, name: enemy.name, target: KANJI_BATTLE_DATA.unlockDan, scene: "kanji-jin" };
+    if (enemy) return { id, name: enemy.name, enemy, target: KANJI_BATTLE_DATA.unlockDan, scene: "kanji-jin" };
     return null;
   }
   function ids() {
@@ -33,12 +33,13 @@ const GamePreviewData = (() => {
       ...RANK_DATA.banzuke.courses.map(c => c.id)];
   }
   function progress(id, save) {
-    const { target, scene, name: title } = game(id);
+    const { target, scene, name: title, enemy } = game(id);
     const ranks = RANK_DATA.dans, stages = CURRICULUM_DATA.stages;
     const goal = ranks.findIndex(r => r.id === target);
     const dan = ranks.findIndex(r => r.id === save.dan);
     const teacher = !!save.settings?.teacherMode;
-    const unlocked = teacher || dan >= goal;
+    const gate = enemy && KANJI_BATTLE_DATA.enemyGate(enemy,save);
+    const unlocked = gate ? gate.unlocked : teacher || dan >= goal;
     const index = key => stages.findIndex(s => s.id === key);
     const step = Math.max(0, index(save.unlockedStage), index(save.currentStage));
     const now = dan < 0 ? stages[step].label : ranks[dan].label;
@@ -52,6 +53,12 @@ const GamePreviewData = (() => {
       ? { screen: "stage", stageId: stages[step].id }
       : { screen: "jissen", card: save.practicedDans?.includes(save.dan) && dan + 1 < ranks.length ? "dan-exam" : "word-jissen" };
     if (scene === "kanji-jin") nextAction.practice = "keiko";
+    if (gate && !unlocked) {
+      if (dan >= 0) nextAction.screen = "opponents";
+      return {unlocked,displayName:"第"+(gate.index+1)+"戦　？？？",unlockLabel:gate.label+"で かいほう",nextAction,
+        progressText:dan < 0 ? "実戦は下忍から" : "あと"+(gate.index-gate.cleared)+"体",
+        progressRatio:gate.index ? gate.cleared/gate.index : 0};
+    }
     return { unlocked, displayName, unlockLabel: name + "で かいほう",
       progressText: teacher ? "先生モード・記録なし" : unlocked ? "いま：" + now + "　あそべるよ！" :
         "いま：" + now + "　あと" + (total - done) + "つで " + name + "！",

@@ -63,7 +63,7 @@ const GamePreview = (() => {
       <button type="button" class="gp-play"></button>
       <section><b>${info.unlockLabel}</b>　${info.progressText}
       <progress aria-label="かいほうまで" max="1" value="${info.progressRatio}"></progress></section>
-      <footer><button type="button" data-next>${next.card === "dan-exam" ? "三の試しを 見る" : "つぎの修行へ すすむ"}</button>
+      <footer><button type="button" data-next>${next.screen === "opponents" ? "相手をえらぶ" : next.card === "dan-exam" ? "三の試しを 見る" : "つぎの修行へ すすむ"}</button>
       ${next.practice ? '<button type="button" data-practice>まずは「けいこ」であそぶ</button>' : ""}</footer>`;
     const get = s => dialog.querySelector(s);
     get("h2").textContent = info.displayName + " ／ あそびかた";
@@ -145,7 +145,8 @@ const GamePreview = (() => {
     };
     get("[data-next]").onclick = () => {
       dispose();
-      if (next.screen === "stage") NindaApp.openStageMenu(next.stageId);
+      if (next.screen === "opponents") KanjiBattleManager.open();
+      else if (next.screen === "stage") NindaApp.openStageMenu(next.stageId);
       else NindaApp.openJissenMenu({ focusCard: next.card });
     };
     if (next.practice) get("[data-practice]").onclick = () => { dispose(); KanjiBattleManager.openKeiko(); };

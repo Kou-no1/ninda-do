@@ -47,8 +47,8 @@ test("攻撃間隔: baseMs + perKeyMs × キー数(敵ごと)", () => {
   assert.equal(E.attackIntervalMs(null, 5), 0);
 });
 
-test("敵データ: 4体そろい、HP・攻撃・級・スコアが決まっている", () => {
-  assert.deepEqual(plain(DATA.enemies.map((enemy) => enemy.id)), ["sumi-kozo", "kami-fubuki", "karakuri-fude", "oo-suzuri"]);
+test("敵データ: 8体そろい、HP・攻撃・級・スコアが決まっている", () => {
+  assert.deepEqual(plain(DATA.enemies.map((enemy) => enemy.id)), ["sumi-kozo", "kami-fubuki", "karakuri-fude", "oo-suzuri", "kuro-byobu", "yoto-kagura", "shikkoku-tengu", "kanji-daimaou"]);
   for (const enemy of DATA.enemies) {
     for (const key of ["id", "name", "artId", "hp", "grades", "attack", "score"]) assert.ok(enemy[key] !== undefined, `${enemy.id}.${key}`);
     assert.ok(enemy.hp > 0 && enemy.attack.baseMs > 0 && enemy.attack.perKeyMs > 0 && enemy.attack.power >= 1 && enemy.score > 0);
@@ -227,6 +227,21 @@ test("やめる・時間切れ: finish で終わりの種類が決まる。先�
   assert.equal(battle.outcome, "lost"); assert.equal(battle.reason, "time");
   E.finish(battle, "aborted"); assert.equal(battle.outcome, "lost");
   const other = fight(); ask(other); E.finish(other, "aborted"); assert.equal(E.viewState(other), "aborted");
+});
+
+test("上位4体は考える時間があり、さいごの一語は復習専用", () => {
+  for (const enemy of DATA.enemies.slice(4)) {
+    const b=fight(enemy.id), q=W.poolForEnemy(enemy)[0];
+    ask(b,q);
+    assert.ok(b.question.intervalMs >= 8000 + q.keys * 800);
+    E.tick(b,b.question.intervalMs);
+    assert.ok(b.question.revealed);
+    E.finish(b,"lost","time");
+    const result=E.summary(b);
+    assert.equal(result.unfinished.reading,q.reading);
+    assert.equal(result.words,0);
+    assert.equal(result.results.length,0);
+  }
 });
 
 test("まとめ: 読めなかった語(ヒント・被弾)を一覧にして、記録できる形で返す", () => {

@@ -16,7 +16,7 @@ export async function checkPwa({root, send, evaluate, delay}) {
     if (url.pathname === "/outside") { res.writeHead(200, {"Content-Type":"text/html"}).end("<title>outside</title>"); return; }
     if (!url.pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
     const file = url.pathname.slice(prefix.length) || "index.html";
-    if (!/^(?:(?:data\/words\/|js\/|data\/|icons\/|media\/)?[a-z0-9-]+\.(?:html|css|js|png|webp|webm|mp4|svg|webmanifest))$/.test(file)) {
+    if (!/^(?:(?:data\/words\/|js\/|data\/|icons\/|assets\/enemies\/|media\/)?[a-z0-9-]+\.(?:html|css|js|png|webp|webm|mp4|svg|webmanifest))$/.test(file)) {
       res.writeHead(404).end(); return;
     }
     if (breakInstall && file === "poster.html") { refused++; res.writeHead(503).end(); return; }
@@ -90,6 +90,7 @@ export async function checkPwa({root, send, evaluate, delay}) {
     await send("Emulation.setEmulatedMedia", { features: [{name:"prefers-reduced-motion",value:"no-preference"}] });
     await visit(base+"?from=home");
     await until("document.querySelector('#heroMovie').currentTime > 0");
+    assert.ok(await evaluate(`(async()=>{for(const e of [...KANJI_BATTLE_DATA.enemies,KANJI_BATTLE_DATA.keikoTarget]){const img=new Image();img.src="assets/enemies/"+e.artId+".webp";await img.decode();if(!img.naturalWidth)return false;}return true;})()`));
     assert.ok(await evaluate("document.querySelector('#heroMovie').muted"));
     assert.equal(await evaluate("SaveManager.ensure().name"), "びん");
     await evaluate("NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu10',title:'印',items:[{text:'fj',kind:'in'}],guideLevel:3,mode:'training'});__key('f');__key('j');");

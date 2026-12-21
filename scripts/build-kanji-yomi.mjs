@@ -2,7 +2,7 @@
 //
 //   node scripts/build-kanji-yomi.mjs [--kanken <kankenリポジトリのパス>] [--check]
 //
-// Kou-no1/kanken の10〜5級「読み」問題(data/grades/<級>/questions/q_yomi.json)を、
+// Kou-no1/kanken の10〜2級の読み問題と準1・1級の辞書候補を、
 // 忍打道が読み込む data/words/kanji-yomi.js に変換する。
 //   - 小学生に不適切な語は EXCLUDE_WORDS / EXCLUDE_PATTERNS で除外し、除外した語を全件ログ出力する。
 //   - 入力エンジンで打てない読み・重複語も除外し、理由つきでログ出力する。
@@ -16,12 +16,14 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "data/words/kanji-yomi.js");
-const GRADES = [10, 9, 8, 7, 6, 5];
+const GRADES = [10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1];
 const ALL_KEYS = "abcdefghijklmnopqrstuvwxyz-.,".split("");
 
 // ---- 除外リスト(オーナー決定: 殺人・毒薬・犯罪・暴力・自殺・性表現など) -------------------------
 // 語そのものを指定する(完全一致)。判断を人が読めるよう、理由を添える。
 export const EXCLUDE_WORDS = [
+  ..."凶悪 陰惨 生き恥 守銭奴 戦闘 原爆 大砲 刑罰 酒宴 破廉恥 殴る 脅迫 脅かす 脅す 葬る 虐げる 盗賊 恥辱 辱める 白刃 凶刃 囚人 懐妊 下痢 窃盗 詐欺 串刺し 凄惨 呪う 妖艶 尻 賭ける 賄賂".split(" ").map(word => [word,"学校向けの選定"]),
+
   ["毒薬", "毒・殺傷"], ["劇薬", "毒・薬物"], ["罪状", "犯罪"], ["傷害", "暴行・犯罪"],
   ["業病", "差別的な古い言い方"], ["敵討ち", "殺傷・復讐"], ["兵器", "武器"],
   ["洋酒", "飲酒"], ["酒場", "飲酒"], ["酒屋", "飲酒"], ["梅酒", "飲酒"], ["酒蔵", "飲酒"]
@@ -78,25 +80,45 @@ function sourceCommit(kankenDir) {
   }
 }
 
+// Advanced collections contain multiple fields and writing exercises.
+// Keep a fixed editorial shortlist; never draw a random dictionary entry.
+function hashWord(word) {
+  let hash = 2166136261;
+  for (const c of word) hash = Math.imul(hash ^ c.codePointAt(0),16777619);
+  return hash >>> 0;
+}
+
+function questions(dir, grade) {
+  if (grade >= 2) {
+    const root = grade === 4 ? "data" : "data/grades/" + grade;
+    return JSON.parse(fs.readFileSync(path.join(dir,root,"questions/q_yomi.json"),"utf8")).questions;
+  }
+  const key = grade === 1 ? "one" : "pre1";
+  const selection = JSON.parse(fs.readFileSync(path.join(ROOT,"scripts/kanji-upper-selection.json"),"utf8"));
+  const candidates = JSON.parse(fs.readFileSync(path.join(dir,"upper/data/reference-"+key+".json"),"utf8")).reference;
+  const allowed = new Set(selection[key].split(" "));
+  return candidates.filter(q => allowed.has(q.word) && q.sourceEvidence === "jmdict" &&
+    ["voc-read","yoji-dict-read"].includes(q.field) && !(q.answers?.length > 1));
+}
+
 export function convert(kankenDir, engine) {
   const grades = {};
   const excluded = [];
   const dropped = [];
   const seenWords = new Map();
   for (const grade of GRADES) {
-    const file = path.join(kankenDir, "data/grades", String(grade), "questions/q_yomi.json");
-    const data = JSON.parse(fs.readFileSync(file, "utf8"));
     const list = [];
-    for (const question of data.questions) {
+    for (const question of questions(kankenDir, grade)) {
       const word = String(question.word || "").trim();
       const reading = String(question.reading || question.answer || "").trim();
-      const id = String(question.id || "").startsWith(`g${grade}-`) ? question.id : `g${grade}-${question.id}`;
+      // Keep every historical ID; new IDs are stable across source reordering.
+      const id = grade < 5 ? `g${grade}-yomi-${hashWord(word)}` : String(question.id || "").startsWith(`g${grade}-`) ? question.id : `g${grade}-${question.id}`;
       const label = `${grade}級 ${id} ${word}（${reading}）`;
       if (!word || !reading) { dropped.push(`${label}: 語または読みが空`); continue; }
       const reason = excludeReason(word);
       if (reason) { excluded.push(`${label}: ${reason}`); continue; }
       if (question.answer && question.answer !== reading) { dropped.push(`${label}: 答えと読みが一致しない`); continue; }
-      if (!engine.isTypeable(reading, ALL_KEYS)) { dropped.push(`${label}: 入力エンジンで打てない読み`); continue; }
+      if (!/^[ぁ-んー]+$/.test(reading) || !engine.isTypeable(reading, ALL_KEYS)) { dropped.push(`${label}: 入力エンジンで打てない読み`); continue; }
       if (seenWords.has(word)) { dropped.push(`${label}: 重複語(${seenWords.get(word)}と同じ)`); continue; }
       seenWords.set(word, `${grade}級`);
       list.push([id, word, reading]);
@@ -113,7 +135,7 @@ function render(result, commit) {
   return `/*
  * 漢字の読みバトル 語彙データ(自動生成: scripts/build-kanji-yomi.mjs。手で直さず、変換スクリプトを直して作り直すこと)
  *
- * 出典: Kou-no1/kanken (commit ${commit}) の10〜5級「読み」問題。
+ * 出典: Kou-no1/kanken (commit ${commit}) の10〜2級「読み」問題と準1・1級のJMdict参照候補（独自選定、級範囲未確認）。
  *       元の読みは JMdict / KANJIDIC2 (c) Electronic Dictionary Research and Development Group 由来。
  * ライセンス: Creative Commons 表示-継承 4.0 国際 (CC BY-SA 4.0) https://creativecommons.org/licenses/by-sa/4.0/
  *       このファイルは上記データを加工(級別の抽出・不適切語の除外・形式変換)したもので、同じ CC BY-SA 4.0 で公開する。
@@ -138,6 +160,14 @@ function main() {
     process.exit(2);
   }
   const result = convert(args.kanken, loadInputEngine());
+  const ids = new Set();
+  for (const list of Object.values(result.grades)) {
+    if (list.length < 100) throw new Error("級別語数不足: " + list.length);
+    for (const [id] of list) {
+      if (ids.has(id)) throw new Error("ID重複: " + id);
+      ids.add(id);
+    }
+  }
   const commit = sourceCommit(args.kanken);
   console.log(`除外した語 ${result.excluded.length} 件:`);
   result.excluded.forEach((line) => console.log(`  除外 ${line}`));

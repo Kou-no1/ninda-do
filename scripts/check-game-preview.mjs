@@ -44,8 +44,17 @@ assert.equal(data.progress("shippu", save).nextAction.stageId, "kyu3");
 assert.equal(data.progress("yama-bin", { ...save, dan: "genin", practicedDans: ["genin"] }).nextAction.card, "dan-exam");
 assert.equal(data.progress("lamp-tsuki-bin", { ...save, dan: "chunin" }).unlocked, false);
 assert.equal(data.progress("lamp-tsuki-bin", { ...save, dan: "jonin" }).unlocked, true);
-for (const enemy of context.KANJI_BATTLE_DATA.enemies) assert.equal(data.game(enemy.id).target, "genin");
+for (const enemy of context.KANJI_BATTLE_DATA.enemies) assert.equal(data.game(enemy.id).target, enemy.unlockDan || "genin");
+const enemies=context.KANJI_BATTLE_DATA.enemies;
+for (let n=0;n<=enemies.length;n++) {
+  const pupil={...save,dan:"jonin",battle:{book:enemies.slice(0,n).map(e=>e.id)}};
+  for(const [i,e] of enemies.entries()){
+    const p=data.progress(e.id,pupil);
+    assert.equal(p.unlocked,i<=n);
+    if(i>n) assert.ok(!p.displayName.includes(e.name));
+  }
+}
 assert.doesNotMatch(JSON.stringify(data.progress("michi-kage", save)), /影/);
 assert.match(data.progress("michi-tokujonin", { ...save, dan: "jonin" }).displayName, /特上忍/);
 assert.match(data.progress("michi-kage", { ...save, dan: "tokujonin" }).displayName, /影/);
-console.log("OK preview: 20 cards across 14 stages and 5 ranks, teacher, practice, frontier and 4 enemies");
+console.log("OK preview: 20 cards across 14 stages and 5 ranks, teacher, practice, frontier and 8 enemies");

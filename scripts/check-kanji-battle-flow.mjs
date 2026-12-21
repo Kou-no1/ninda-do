@@ -105,15 +105,15 @@ test("いりぐち: 実戦の間・修行メニューにあり、けいこは最
   assert.ok(w.context.RANK_DATA.jissenMenu.some((menu) => menu.kind === "battle" && menu.unlockDan === "genin"));
   w.context.KanjiBattleManager.open();
   const menu = w.shown.menus.at(-1);
-  assert.deepEqual(plain(menu.cards.map((card) => card.id)), ["keiko", "sumi-kozo", "kami-fubuki", "karakuri-fude", "oo-suzuri"]);
+  assert.deepEqual(plain(menu.cards.map((card) => card.id)), ["keiko", "sumi-kozo", "kami-fubuki", "karakuri-fude", "oo-suzuri", "kuro-byobu", "yoto-kagura", "shikkoku-tengu", "kanji-daimaou"]);
   assert.equal(menu.cards[0].locked, undefined); assert.ok(menu.cards.slice(1).every((card) => card.locked === true));
   assert.equal(w.context.KanjiBattleManager.battleUnlocked(w.save()), false);
   w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });          // 下忍前は始まらない
   assert.equal(w.context.TrainingManager.isActive(), false);
   const genin = world({ dan: "genin" }); genin.context.KanjiBattleManager.open();
-  assert.ok(genin.shown.menus.at(-1).cards.every((card) => card.locked !== true));
+  assert.ok(genin.shown.menus.at(-1).cards.slice(0,2).every((card) => card.locked !== true));
   genin.context.KanjiBattleManager.openKeiko();
-  assert.equal(genin.shown.menus.at(-1).cards.length, 7);                          // 10〜5級と「ぜんぶ」
+  assert.equal(genin.shown.menus.at(-1).cards.length, 13);                          // 10〜1級と「ぜんぶ」
 });
 
 test("実戦バトル: 打鍵ではHPが減らず、1語うちきるとまとめてダメージ。stageId は battle", () => {
@@ -201,7 +201,7 @@ test("敵をたおす: 演出のあとで結果が出て、最高スコア・図
 });
 
 test("やられた: ライフ0で負け。大すずりは1回でライフ2へる", () => {
-  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "oo-suzuri" });
+  const w = world(); w.context.SaveManager.update(s=>{s.battle.book=["sumi-kozo","kami-fubuki","karakuri-fude"];}); w.context.KanjiBattleManager.begin("battle", { enemyId: "oo-suzuri" });
   let guard = 0;
   while (props(w).battleState !== "lost" && guard++ < 6) {
     w.advance(props(w).clock.attackIntervalMs + 100);          // 1問につき攻撃は1回。読みを見ながら打ちきって、つぎの問題へ
@@ -212,7 +212,7 @@ test("やられた: ライフ0で負け。大すずりは1回でライフ2へる
   assert.equal(events(w, "playerHit").length, 3);
   w.advance(2000);
   assert.equal(w.context.TrainingManager.isActive(), false); assert.match(w.result(), /やられた…/);
-  assert.ok(w.save().battle.best["oo-suzuri"] > 0, "やられても、与えたダメージ分のスコアは残る"); assert.deepEqual(plain(w.save().battle.book), [], "たおしていないので図鑑には入らない");
+  assert.ok(w.save().battle.best["oo-suzuri"] > 0, "やられても、与えたダメージ分のスコアは残る"); assert.deepEqual(plain(w.save().battle.book), ["sumi-kozo","kami-fubuki","karakuri-fude"], "たおしていないので図鑑には入らない");
 });
 
 test("制限時間180秒で終わる(時間切れ)", () => {
@@ -248,7 +248,7 @@ test("先生モード: 何も記録しない", () => {
 });
 
 test("途中でやめる: 画面をかたづけ、読めなかった語だけ記録する。もういちどで前の画面を引きずらない", () => {
-  const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "kami-fubuki" });
+  const w = world(); w.context.SaveManager.update(s=>{s.battle.book=["sumi-kozo"];}); w.context.KanjiBattleManager.begin("battle", { enemyId: "kami-fubuki" });
   const hinted = questionOf(w).id; w.view.opts.onHintChange(true); typeWord(w); nextWord(w);
   w.context.TrainingManager.stop(true);
   assert.equal(w.view.unmounted, 1); assert.equal(w.context.KanjiBattleManager.isRunning(), false);
@@ -299,7 +299,7 @@ test("本物の KanjiBattleView: 5つの関数・絵のID・読みこみ順・�
   const viewSource = fs.readFileSync(path.join(root, "js/kanji-battle-view.js"), "utf8");
   const data = w.context.KANJI_BATTLE_DATA;
   const artIds = [...data.enemies.map((enemy) => enemy.artId), data.keikoTarget.artId];
-  assert.equal(artIds.length, 5);
+  assert.equal(artIds.length, 9);
   for (const artId of artIds) assert.ok(viewSource.includes(`["${artId}", illustration(`), `View に絵 ${artId} がない`);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const at = (needle) => { const i = html.indexOf(needle); assert.ok(i >= 0, needle); return i; };
@@ -331,6 +331,40 @@ test("のこり時間(remainingSeconds): 実戦は毎回の時計更新でへり
   w.context.TrainingManager.setPaused(false); w.advance(2500); assert.ok(remaining() < c);
   const k = world(); k.context.KanjiBattleManager.begin("keiko", { grades: [10] }); k.advance(3000);
   assert.equal(k.view.clocks.at(-1).remainingSeconds, null); assert.equal(k.view.clocks.at(-1).hidden, true);
+});
+
+test("上忍でも順番に撃破して解放。先生は全員確認できる", () => {
+  const w = world({dan:"jonin"}), {KANJI_BATTLE_DATA:d,KanjiBattleManager:m,SaveManager:s} = w.context;
+  for (const [i,e] of d.enemies.entries()) {
+    if (!i) continue;
+    m.begin("battle",{enemyId:e.id});
+    assert.equal(m.isRunning(),false);
+    s.update(save=>{save.battle.book.push(d.enemies[i-1].id);});
+    m.begin("battle",{enemyId:e.id});
+    assert.ok(m.isRunning());
+    assert.ok(e.grades.includes(questionOf(w).grade));
+    w.context.TrainingManager.stop(true);
+  }
+  s.update(save=>{save.battle.book=["oo-suzuri"];});
+  assert.ok(!d.enemyGate(d.enemies[4],w.save()).unlocked);
+  s.setSetting("teacherMode",true);
+  assert.ok(d.enemies.every(e=>d.enemyGate(e,w.save()).unlocked));
+});
+
+test("けいこ12級と旧ID・準級の苦手記録を保持", () => {
+  const w=world({dan:false});
+  const {SaveManager:s,KanjiBattleManager:m,KanjiBattleWords:words}=w.context;
+  const weak={};
+  for(const grade of words.GRADES){
+    m.begin("keiko",{grades:[grade]});
+    const q=questionOf(w);
+    assert.equal(q.grade,grade);
+    weak[q.id]=[1,"2026-12-21",1];
+    w.context.TrainingManager.stop(true);
+  }
+  const battle={v:1,weak,best:{"kami-fubuki":321,"kanji-daimaou":543},book:["kami-fubuki","kuro-byobu"]};
+  s.update(save=>{save.battle=battle;});
+  assert.deepEqual(plain(s.load().battle),battle);
 });
 
 console.log(`OK kanji battle flow: ${tests} tests`);

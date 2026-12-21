@@ -1,4 +1,4 @@
-# 忍打道 —NINDA DO— 現行統合仕様 v1.19.0
+# 忍打道 —NINDA DO— 現行統合仕様 v1.21.1
 
 正式名称は **忍打道 —NINDA DO—**（にんだどう）。ロゴ・タイトル・README・metaを統一する。
 発注者: Kou-no1。原仕様発注日: 2026-07-13。
@@ -30,7 +30,7 @@ v1.14.0では巻物便の各コースに灯つなぎ便を追加する。通常�
 4. 1級合格で免許皆伝・下忍・疾風の術、時間制実戦のKPMを解禁する。
 5. 不合格を罰にせず「まだ機（き）は熟していない。もういちど修行だ！」と不足基準を示す。何度でも再挑戦可能。
 6. ビルド・ES Modules・fetch()/XHR・CDN・Webフォント・ライブラリは禁止。通常script順次読み込み。file://で全修行・教具が動く。相対パス、実行時外部HTTP(S)リクエスト0。PWAのインストールとキャッシュは安全なWeb配信環境のみで有効。
-7. 画像はインラインSVG、音はWebAudio合成、読み上げはWeb Speech API。静的メタのfavicon.svg/og.pngおよびOS用のインストールアイコン3サイズ、里の動画2形式とポスターを除き、画像/音声ファイルを持たない。
+7. 画像はインラインSVG、音はWebAudio合成、読み上げはWeb Speech API。静的メタのfavicon.svg/og.pngおよびOS用のインストールアイコン3サイズ、里の動画2形式とポスター、漢字の陣の敵札9枚を除き、画像/音声ファイルを持たない。
 8. 学習記録の保存はlocalStorage。PWAは同一スコープの公開静的資産だけをCache Storageに保存し、学習記録・課題・バックアップをキャッシュしない。syncAdapterは既定null、実送信を実装しない。ロジックjsと語彙/難易度/技能/合格基準dataを分離する。
 9. KeyboardEvent.keyでJIS/US対応。にんじゃネームは10文字まで、ひらがな/カタカナ/英数等。「ほんとうの名まえじゃなくていいよ」。本名・個人情報・アカウントを持たない。
 10. 実際の指使いはキーイベントでは測れない。アプリ合格は打鍵の判定で、身体の運指は先生の観察で補う。
@@ -46,7 +46,7 @@ v1.14.0では巻物便の各コースに灯つなぎ便を追加する。通常�
 
 ### 漢字の陣（漢字の読みバトル）v1.17.0
 
-漢字の読みをうって敵をたおす。「けいこ」は最初から（攻撃ゲージ・被弾・制限時間なし、10語）、「実戦バトル」は下忍から（敵4体、制限180秒、ライフ5）。stageIdは"battle"で、級・昇段試験の判定、打鍵の統計（にがてキー・正確率・合計）には混ぜない。1打ではHPを減らさず、1語うちきったときにまとめてダメージ（かな数・ゲージののこり・連撃・ヒントの有無）。ヒントを開いた語と被弾した語はダメージ半減で、読めなかった語として苦手の記録（`battle.weak`、200語まで、3回読めたら消す）に入る。「ん」のミスはゲージを進めず「「ん」は n を2回」を出す。語彙は`data/words/kanji-yomi.js`（kankenの10〜5級の読み、CC BY-SA 4.0、出典は`ATTRIBUTION.md`）で、`scripts/build-kanji-yomi.mjs`が不適切語の除外リストつきで生成する（手で直さない）。計算は`js/kanji-battle-engine.js`（純粋）、語の選びと記録は`js/kanji-battle-words.js`、数値・文言は`data/kanji-battle-data.js`、画面は`globalThis.KanjiBattleView`（`js/kanji-battle-view.js`・`kanji-battle.css`。未配置のときは`js/kanji-battle-manager.js`の簡易ビュー）。TrainingManagerには`renderPrompt`・`onKey`・`rescue:false`・`trackTyping:false`・`finish()`を足した（既存の修行・試しは変わらない）。
+漢字の読みをうって敵をたおす。「けいこ」は最初から（攻撃ゲージ・被弾・制限時間なし、10語）、「実戦バトル」は下忍から（敵8体、制限180秒、ライフ5）。stageIdは"battle"で、級・昇段試験の判定、打鍵の統計（にがてキー・正確率・合計）には混ぜない。1打ではHPを減らさず、1語うちきったときにまとめてダメージ（かな数・ゲージののこり・連撃・ヒントの有無）。ヒントを開いた語と被弾した語はダメージ半減で、読めなかった語として苦手の記録（`battle.weak`、200語まで、3回読めたら消す）に入る。「ん」のミスはゲージを進めず「「ん」は n を2回」を出す。語彙は`data/words/kanji-yomi.js`（kankenの10〜2級の読みと準1・1級の独自選定、CC BY-SA 4.0、出典は`ATTRIBUTION.md`）で、`scripts/build-kanji-yomi.mjs`が不適切語の除外リストつきで生成する（手で直さない）。計算は`js/kanji-battle-engine.js`（純粋）、語の選びと記録は`js/kanji-battle-words.js`、数値・文言は`data/kanji-battle-data.js`、画面は`globalThis.KanjiBattleView`（`js/kanji-battle-view.js`・`kanji-battle.css`。未配置のときは`js/kanji-battle-manager.js`の簡易ビュー）。TrainingManagerには`renderPrompt`・`onKey`・`rescue:false`・`trackTyping:false`・`finish()`を足した（既存の修行・試しは変わらない）。
 
 ### ファイル・順序
 
@@ -274,3 +274,20 @@ mainへ意味単位コミット、push直前integrity。GitHub Pages main/(root)
 里の見出しと修行マップの間に独立した横長ボタンを置く。下忍前は背景と敵の絵だけを半透明にし、条件と操作文は読みやすく保つ。見本から時間なしのけいこを選べる。下忍以降・先生は通常の敵選択を開く。既存の修行・試し、解禁判定、セーブ形式を維持する。
 
 映像は media/ 内の無音8秒ループ（WebM・MP4）を使用する。バナーの一時停止ボタンで再生を切り替える。画面外や別画面では停止し、動きを減らす設定やOSの動き抑制時はWebPの静止画を表示する。3素材をSWに保存し、動画の範囲リクエストにも対応する。
+
+## 14. 結果の絵と効果音（v1.20.0）
+
+- TrainingManager は開始時の所持巻物、二つ名、段位を一時的に控え、終了処理後の実データと比較する。RewardCelebration.describe は表示のみを決める。先生の実演では取得差分と前回比を使わない。通常修行に新しい合否基準を作らない。
+- celebrate は合格、取得、昇段、実戦勝利。忍章と巻物は併用し、正打あり・正確率1・ミス0の打鍵成績だけに無傷印を重ねる。昇段時は三つの試しを通じた取得と無傷を確認する。読みバトルでは打鍵成績を表示しない。
+- encourage は試しの未合格や敗北・時間切れ。前回より伸びた正確率か減ったミスを一つ拾う。calm はけいこ終了や引き分け。中断は対象外。
+- js/reward-celebration.js と reward-celebration.css で結果欄だけを装飾する。再挑戦と帰還は常に操作でき、長い成績は中央だけスクロールする。動き抑制時は完成図のみ。SE は設定に従い、閉じるときは予約・発音・監視を解除する。
+- node scripts/check-reward-celebration.mjs と node scripts/check-browser-regressions.mjs "^reward" で分岐と表示を検証する。
+
+## 15. 漢字の陣・上位対戦と敵札（v1.21.0）
+
+- 12級の内部キーは 10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1。2.5 は準2級、1.5 は準1級。表示には gradeLabel を使う。準1・1級は公式範囲未確認の練習候補。
+- 収録語数は順に 152、412、591、602、607、670、392、387、376、260、150、148。合計4,747語。通常scriptで約235 KiBを読み込む。旧3,034語の行とIDは維持し、追加語は級と表記から固定IDを生成する。語の並べ替えで苦手記録が移らない。既存の敵ID（kami-fubuki など）と保存形式を維持する。
+- READMEの対戦表と KANJI_BATTLE_DATA.enemyGate を参照。上位4体のHPは210、240、270、300。攻撃は基準8.2〜12.5秒に想定打鍵数分を足し、1問に1回だけライフを1減らす。未完の最終語を敗北時に復習用として別掲し、正答数・苦手記録は完了した語のみで数える。
+- v1.21.1 から下忍以上でも先頭から連続して撃破した分だけ次の敵を公開。未解放の札は名前を伏せてSVGの影を表示。既存の撃破履歴は保持し、先生モードは無記録で全員を確認できる。
+- 札は assets/enemies/ 以下の artId.webp。9枚とも提供された絵を縮小した。墨龍のIDは kanji-daimaou。画像読込前・失敗時は同じ親要素に敵別SVGを表示する。画像を入れ替えるときはSWの版を更新する。
+- Kou-no1/kanken の 0c02492 を隣に置き、node scripts/build-kanji-yomi.mjs --check で照合する。生成時は --check を外す。学校向け除外69件と複数読み1件をログ出力する。node scripts/check-kanji-battle-words.mjs は全語の推奨打鍵列を入力して完了を検査する。node scripts/check-browser-regressions.mjs "^kanji mastery" は画像、失敗時のSVG、解禁表示、級選択を検査する。

@@ -335,6 +335,7 @@ try {
     }
     assert.equal(hits, 40); assert.equal(await evaluate("SaveManager.ensure().totals.correct"), 40);
     assert.equal(await evaluate("SaveManager.ensure().clearedStages.includes('kyu9')"), true);
+    assert.ok(await evaluate("document.querySelector('.rw-line').textContent.includes('もどりの術') && !!document.querySelector('.rw-perfect')"));
   });
 
   await test("dan retry restarts kata, logs actual stats, aborted transition cannot restart", async () => {
@@ -1018,7 +1019,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.19.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.21.1')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {
@@ -1092,6 +1093,136 @@ try {
     const bytes = Buffer.from(rubric.data, "base64");fs.writeFileSync(path.join(output,"observation.pdf"),bytes);
     assert.equal((bytes.toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length, 1);
     await evaluate("NindaApp.showScreen('S5');");
+  });
+
+  await test("kanji mastery: illustrated battles, fallback, locks and all practice grades", async () => {
+    await fresh();
+    await evaluate("SaveManager.update(s=>{s.dan='genin';});KanjiBattleManager.open()");
+    assert.ok(await evaluate("document.querySelectorAll('.kb-shadow svg').length===7 && document.querySelectorAll('.kb-portrait img').length===1 && !/かみふぶき|黒屏風|墨龍/.test(document.querySelector('.menu-dialog').innerText)"));
+    await screenshot("silhouette.png");
+    await clickVisible('[data-menu-card="kuro-byobu"]');
+    assert.ok(await evaluate("GamePreview.isOpen() && document.querySelector('dialog[open]').innerText.includes('第4戦')"));
+    await evaluate("GamePreview.close();NindaApp.closeMenuModal(false);SaveManager.update(s=>{s.battle.book=['sumi-kozo']});KanjiBattleManager.open()");
+    assert.ok(await evaluate("document.querySelectorAll('.kb-shadow').length===6 && document.querySelectorAll('.kb-portrait img').length===2"));
+    await evaluate("NindaApp.closeMenuModal(false);SaveManager.setSetting('teacherMode',true)");
+    for (const [width,height,theme] of [[1024,600,"night"],[759,600,"light"],[390,740,"light"]]) {
+      await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await evaluate(`SaveManager.update(s=>Object.assign(s.settings,{display:'${theme}',textSize:'large',lineSpacing:'wide',reduceMotion:true}),{allowTeacherWrite:true});NindaApp.showScreen('S1');KanjiBattleManager.open()`);
+      assert.ok(await evaluate("document.querySelector('.menu-dialog').scrollWidth<=document.querySelector('.menu-dialog').clientWidth+1"));
+      await evaluate("NindaApp.closeMenuModal(false)");
+      const before = await evaluate("JSON.stringify(SaveManager.ensure())");
+      for (const [index,id] of (await evaluate("KANJI_BATTLE_DATA.enemies.map(e=>e.id).concat('keiko')")).entries()) {
+        await evaluate(`KanjiBattleManager.begin('${id==="keiko"?"keiko":"battle"}',{enemyId:'${id}'})`);
+        const result=await evaluate(`(async()=>{
+          const a=document.querySelector('#kb-actor');
+          const img=a.querySelector("img");
+          await img.decode();
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const el=a.querySelector("svg,img:only-child");
+          const r=el.getBoundingClientRect();
+          return [el.tagName.toLowerCase(),r.height>0 && r.left>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1,
+            document.getElementById("battleMount").scrollWidth<=document.getElementById("battleMount").clientWidth+1];
+        })()`);
+        assert.deepEqual(result,["img",true,true],id+" "+width+" "+result);
+        if (width===1024 || index===7) await screenshot("enemy-"+width+"-"+id+".png");
+        await evaluate("TrainingManager.stop(true)");
+      }
+      assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())"),before);
+    }
+    // A missing asset must leave a working, dedicated SVG for every opponent.
+    await send("Network.setBlockedURLs",{urls:["*assets/enemies/*"]});
+    await send("Network.setCacheDisabled",{cacheDisabled:true});
+    try {
+      for (const id of await evaluate("KANJI_BATTLE_DATA.enemies.map(e=>e.id)")) {
+        await evaluate(`KanjiBattleManager.begin('battle',{enemyId:'${id}'})`);
+        await delay(100);
+        assert.ok(await evaluate("!!document.querySelector('#kb-actor > svg:only-child:not(.fox)')"),id);
+        await evaluate("TrainingManager.stop(true)");
+      }
+    } finally {
+      await send("Network.setBlockedURLs",{urls:[]});
+      await send("Network.setCacheDisabled",{cacheDisabled:false});
+    }
+    for (const grade of await evaluate("KANJI_BATTLE_DATA.keiko.grades")) {
+      await evaluate("KanjiBattleManager.openKeiko()");
+      await clickVisible('[data-menu-card="keiko-'+grade+'"]');
+      assert.ok(await evaluate("KanjiBattleManager.isRunning()"));
+      await evaluate("TrainingManager.stop(true)");
+    }
+    await send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+    await fresh();
+  });
+
+  await test("reward scenes keep actions visible, respect motion settings and clear on exit", async () => {
+    for (const [width,height,art,theme] of [
+      [1366,768,"paper","night"],[1024,600,"paper","light"],[390,640,"paper","night"],
+      [1024,600,"scroll","night"],[1024,600,"scroll","light"],[1024,600,"crest","light"],[759,600,"crest","night"],
+      [1024,600,"dawn","night"],[1024,600,"dawn","light"],[320,600,"dawn","light"],
+      [1366,768,"victory","night"],[1024,600,"target","night"],[390,700,"tea","light"],[1024,600,"tea","night"]
+    ]) {
+      await fresh();
+      await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await send("Emulation.setEmulatedMedia",{features:[{name:"prefers-reduced-motion",value:theme==="night"?"reduce":"no-preference"}]});
+      await evaluate(`(() => {
+        const art = '${art}', battle = ["tea","target","victory"].includes(art);
+        SaveManager.update(s => Object.assign(s.settings,{display:'${theme}',textSize:'large',lineSpacing:'wide',reduceMotion:${width===390}}));
+        if (battle) {
+          SaveManager.setSetting("teacherMode",true);
+          const mode=art==="tea"?"keiko":"battle";
+          const original=KanjiBattleEngine.summary;
+          KanjiBattleManager.begin(mode,{enemyId:"sumi-kozo"});
+          try {
+            KanjiBattleEngine.summary = b => ({...original(b), outcome:art==="target"?"lost":"won",reason:"time",
+              unread:art==="target"?KanjiBattleWords.poolForGrades([1]).slice(0,20):[]});
+            TrainingManager.finish();
+          } finally { KanjiBattleEngine.summary=original; }
+          return;
+        }
+        NindaApp.showScreen("S3");
+        TrainingManager.startRunner({screen:"S3",stageId:"kyu9",title:"9きゅう「もどりの術」の試し",
+          items:[{text:"a",kind:"in"}],mode:"exam",
+          onComplete(s,state) {
+            Object.assign(s,art==="dawn"?{accuracy:.86,correct:43,miss:7,maxCombo:12}:{accuracy:1,correct:73,miss:0,maxCombo:73});
+            state.previousRecord={acc:.8,miss:4,rhythm:"乱"};
+            state.outcome={passed:art!=="dawn"};
+            if (art==="scroll") SaveManager.grantStageClear("kyu9");
+            if (art==="crest") { SaveManager.grantDan("jonin"); SaveManager.grantNickname("kaiden"); }
+          },
+          renderResult() {
+            return "<h2>合格！</h2>";
+          }});
+        TrainingManager.finish();
+      })()`);
+      const report = await evaluate(`(() => {
+        const h=document.querySelector(".rw-hero"), area=document.querySelector(".result-modal");
+        const buttons=[...document.querySelectorAll(".result-actions button")];
+        return [h.dataset.art,buttons.length>=2 && buttons.every(b=>{
+          const r=b.getBoundingClientRect();
+          return !b.disabled && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)) && r.bottom<=innerHeight && r.top>=area.getBoundingClientRect().bottom-1 && r.left>=0 && r.right<=innerWidth;
+        }),area.scrollWidth<=area.clientWidth+1,h.classList.contains("rw-play"),!!h.querySelector(".rw-perfect")];
+      })()`);
+      if (!report[1]) { await screenshot("bounds.png"); console.log(await evaluate("Array.from(document.querySelectorAll('.rw-shell,.rw-shell > *, .result-actions button'),e=>[e.className,e.getBoundingClientRect().top,e.getBoundingClientRect().bottom])")); }
+      assert.deepEqual(report,[art==="victory"?"paper":art,true,true,theme==="light" && width!==390,!["victory","tea","target","dawn"].includes(art)],art+width+JSON.stringify(report));
+      if (theme==="light" && width!==390 && art!=="paper") await delay(1620);
+      if (art!=="paper") assert.ok(await evaluate("!document.querySelector('.rw-dust,.rw-play')"));
+      if (art==="target") assert.equal(await evaluate("document.querySelectorAll('.battle-unread li').length"),20);
+      if (art==="victory") assert.equal(await evaluate("document.querySelector('.rw-seal').textContent"),"勝利");
+      if (art==="scroll" && theme==="night") {
+        await send("Emulation.setEmulatedMedia",{media:"print"});
+        assert.ok(await evaluate("document.querySelector('.rw-hero').getClientRects().length && !document.querySelector('.result-actions').getClientRects().length"));
+        const pdf = await send("Page.printToPDF",{printBackground:true,preferCSSPageSize:true});
+        const bytes = Buffer.from(pdf.data,"base64");
+        fs.writeFileSync(path.join(output,"reward.pdf"),bytes);
+        assert.equal((bytes.toString("latin1").match(/\/Type\s*\/Page\b/g)||[]).length,1);
+        await send("Emulation.setEmulatedMedia",{media:"screen"});
+      }
+      await screenshot("reward-"+art+"-"+width+"-"+theme+".png");
+      await clickVisible("#resultModalMount [data-modal-action=home]");
+      assert.ok(await evaluate("!document.querySelector('.rw-hero,.rw-dust') && NindaApp.currentScreen()==='S1'"));
+    }
+    await send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+    await send("Emulation.setEmulatedMedia",{features:[]});
+    await fresh(); await evaluate("NindaApp.applyTheme()");
   });
 
   await test("hero opens the sample before genin and the opponent list afterwards", async () => {
