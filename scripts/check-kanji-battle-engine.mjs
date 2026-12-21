@@ -203,13 +203,13 @@ test("敵をたおす: HP0で waveClear → settle で won。スコアにたお�
   assert.equal(result.outcome, "won"); assert.equal(result.words, 1); assert.equal(result.lifeLeft, 5);
 });
 
-test("けいこ: 攻撃もゲージもライフ減もなく、1語1ずつ進み、10語で終わる", () => {
-  const battle = fight(null, "keiko"); assert.equal(battle.enemy.maxHp, 10); assert.equal(battle.enemy.attack, null);
+test("けいこ: 攻撃もゲージもライフ減もなく、1語1ずつ進み、20語で終わる", () => {
+  const battle = fight(null, "keiko"); assert.equal(battle.enemy.maxHp, 20); assert.equal(battle.enemy.attack, null);
   ask(battle); assert.equal(battle.question.attackEnabled, false);
   assert.deepEqual(plain(E.tick(battle, 10 * 60 * 1000)), []); assert.equal(battle.life, 5);
   assert.equal(E.buildViewProps(battle, {}).clock.hidden, true); assert.equal(E.buildViewProps(battle, {}).mode, "keiko");
   assert.equal(E.buildViewProps(battle, {}).hud.remainingSeconds, null);
-  for (let i = 0; i < 9; i += 1) { if (i) ask(battle); const done = E.completeQuestion(battle); assert.equal(done.damage, 1); assert.equal(done.defeated, false); }
+  for (let i = 0; i < 19; i += 1) { if (i) ask(battle); const done = E.completeQuestion(battle); assert.equal(done.damage, 1); assert.equal(done.defeated, false); }
   ask(battle); const last = E.completeQuestion(battle);
   assert.equal(last.defeated, true); assert.equal(battle.enemy.hp, 0); assert.equal(battle.phase, "waveClear");
   assert.equal(E.createBattle({ mode: "keiko", questions: 4 }).enemy.maxHp, 4);

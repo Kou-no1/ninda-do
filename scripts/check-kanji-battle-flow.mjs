@@ -191,13 +191,17 @@ test("敵をたおす: 演出のあとで結果が出て、最高スコア・図
   const html = w.result(); assert.match(html, /てきをたおした！/); assert.match(html, /まだ読めなかった漢字/);
   assert.doesNotMatch(html, /ためしにいどむ|正確率/);
   const save = w.save();
+  assert.match(html, /もういちど.*敵を選ぶ.*さとへもどる/s);
   assert.deepEqual(plain(save.battle.book), ["sumi-kozo"]); assert.ok(save.battle.best["sumi-kozo"] > 60);
+  assert.deepEqual(plain(save.battle.seen), seen, "撃破後の予備は記録しない");
   assert.deepEqual(Object.keys(save.battle.weak), [seen[0]]);                           // ヒントを使った語だけ
   assert.equal(save.dan, "genin"); assert.deepEqual(plain(save.practicedStages), plain(before.practicedStages)); assert.deepEqual(plain(save.practicedDans), plain(before.practicedDans));
   assert.equal(save.totals.keys, before.totals.keys); assert.equal(save.totals.correct, before.totals.correct); assert.equal(save.totals.miss, before.totals.miss); assert.equal(save.totals.words, seen.length); assert.deepEqual(plain(save.keyStats), {}); assert.deepEqual(plain(save.unitStats), {});
   const entry = save.eventLog.at(-1); assert.equal(entry.type, "session_end"); assert.equal(entry.stageId, "battle"); assert.equal(entry.completed, true); assert.deepEqual(plain(entry.readings), []);
   assert.equal(w.view.unmounted, 0, "結果の画面のうしろに、戦いの画面がのこっている"); 
   w.context.TrainingManager.stop(true); assert.equal(w.view.unmounted, 1);
+  w.context.KanjiBattleManager.open();
+  assert.equal(w.shown.menus.at(-1).cards[2].locked, false);
 });
 
 test("やられた: ライフ0で負け。大すずりは1回でライフ2へる", () => {
@@ -212,25 +216,34 @@ test("やられた: ライフ0で負け。大すずりは1回でライフ2へる
   assert.equal(events(w, "playerHit").length, 3);
   w.advance(2000);
   assert.equal(w.context.TrainingManager.isActive(), false); assert.match(w.result(), /やられた…/);
+  assert.equal(w.save().battle.wins, undefined);
   assert.ok(w.save().battle.best["oo-suzuri"] > 0, "やられても、与えたダメージ分のスコアは残る"); assert.deepEqual(plain(w.save().battle.book), ["sumi-kozo","kami-fubuki","karakuri-fude"], "たおしていないので図鑑には入らない");
 });
 
 test("制限時間180秒で終わる(時間切れ)", () => {
   const w = world(); w.context.KanjiBattleManager.begin("battle", { enemyId: "sumi-kozo" });
   w.view.opts.onHintChange(true);
+  const last = questionOf(w).id;
   w.advance(179000); assert.equal(w.context.TrainingManager.isActive(), true);
   w.advance(1500); assert.equal(w.context.TrainingManager.isActive(), false);
   assert.match(w.result(), /時間切れ/);
+  assert.deepEqual(plain(w.save().battle.pending), [last]);
+  assert.deepEqual(plain(w.save().battle.weak), {});
+  w.context.KanjiBattleManager.begin("keiko", {grades:[10,9]});
+  typeWord(w); nextWord(w);
+  assert.equal(questionOf(w).id, last);
+  typeWord(w); w.context.TrainingManager.stop(true);
+  assert.ok(!w.save().battle.pending?.length);
 });
 
-test("けいこ: 攻撃もライフ減も時間切れもなく、10語で終わる。読めなかった語は記録される", () => {
+test("けいこ: 攻撃もライフ減も時間切れもなく、20語で終わる。読めなかった語は記録される", () => {
   const w = world({ dan: false });
   w.context.KanjiBattleManager.begin("keiko", { grades: [10] });
-  assert.equal(props(w).mode, "keiko"); assert.equal(props(w).enemy.enemyMaxHp, 10); assert.equal(props(w).clock.hidden, true); assert.equal(props(w).hud.remainingSeconds, null);
+  assert.equal(props(w).mode, "keiko"); assert.equal(props(w).enemy.enemyMaxHp, 20); assert.equal(props(w).clock.hidden, true); assert.equal(props(w).hud.remainingSeconds, null);
   w.advance(10 * 60 * 1000);
   assert.equal(w.context.TrainingManager.isActive(), true); assert.equal(props(w).hud.playerHp, 5); assert.equal(events(w, "playerHit").length, 0);
   const first = questionOf(w).id; w.view.opts.onHintChange(true);
-  for (let i = 0; i < 10; i += 1) { assert.equal(questionOf(w).grade, 10); typeWord(w); if (i < 9) nextWord(w); }
+  for (let i = 0; i < 20; i += 1) { assert.equal(questionOf(w).grade, 10); typeWord(w); if (i < 19) nextWord(w); }
   assert.equal(props(w).battleState, "waveClear"); assert.equal(props(w).enemy.enemyHp, 0);
   w.advance(2000);
   assert.equal(w.context.TrainingManager.isActive(), false); assert.match(w.result(), /けいこ、おつかれさま！/);
@@ -351,6 +364,56 @@ test("上忍でも順番に撃破して解放。先生は全員確認できる",
   assert.ok(d.enemies.every(e=>d.enemyGate(e,w.save()).unlocked));
 });
 
+test("出題済みは予備を含まず、復元後もヒントの語だけが次の20問に戻る", () => {
+  const w = world({dan:false});
+  const {SaveManager:s, KanjiBattleManager:m} = w.context;
+  const practice = (hint) => {
+    m.begin("keiko", {grades:[10]});
+    const ids = [];
+    for (let i=0; i<20; i++) {
+      ids.push(questionOf(w).id);
+      if (!i && hint) w.view.opts.onHintChange(true);
+      typeWord(w);
+      if (i<19) nextWord(w);
+    }
+    w.advance(2000);
+    return ids;
+  };
+  const first = practice(true);
+  assert.deepEqual(plain(s.load().battle.seen), first);
+  const backup = s.exportBackup();
+  s.update(save => {delete save.battle.seen;});
+  s.restoreBackup(backup);
+  m.openKeiko();
+  assert.match(w.shown.menus.at(-1).cards[0].meta, /出題ずみ 20.*ふくしゅう 1語/);
+  const second = practice(false);
+  assert.deepEqual(second.filter(id => first.includes(id)), [first[0]]);
+  assert.equal(s.load().battle.seen.length,39);
+  const third = practice(false);
+  assert.ok(third.every(id => !first.includes(id) && !second.includes(id)));
+});
+
+test("各級とぜんぶのけいこは重複なく20問を打ち切って終了", () => {
+  const w = world({dan:false});
+  const {KanjiBattleManager:m, KanjiBattleWords:words} = w.context;
+  for (const grades of [...words.GRADES.map(g => [g]), words.GRADES]) {
+    m.begin("keiko", {grades});
+    const seen = new Set();
+    for (let i = 0; i < 20; i++) {
+      const q = questionOf(w);
+      assert.ok(grades.includes(q.grade));
+      seen.add(q.id);
+      assert.equal(props(w).enemy.enemyHp, 20 - i);
+      typeWord(w);
+      if (i < 19) nextWord(w);
+    }
+    assert.equal(seen.size, 20);
+    assert.equal(props(w).battleState, "waveClear");
+    w.advance(2000);
+    assert.equal(w.context.TrainingManager.isActive(), false);
+  }
+});
+
 test("けいこ12級と旧ID・準級の苦手記録を保持", () => {
   const w=world({dan:false});
   const {SaveManager:s,KanjiBattleManager:m,KanjiBattleWords:words}=w.context;
@@ -365,6 +428,64 @@ test("けいこ12級と旧ID・準級の苦手記録を保持", () => {
   const battle={v:1,weak,best:{"kami-fubuki":321,"kanji-daimaou":543},book:["kami-fubuki","kuro-byobu"]};
   s.update(save=>{save.battle=battle;});
   assert.deepEqual(plain(s.load().battle),battle);
+});
+
+test("撃破回数はボスごとに1勝1回。繰り返し・旧版・中断・復元を区別", () => {
+  const w=world(), {SaveManager:s, KanjiBattleManager:m, TrainingManager:t}=w.context;
+  const win = id => {
+    m.begin("battle",{enemyId:id});
+    for(let i=0; props(w).battleState!=="waveClear" && i<40; i++) {
+      typeWord(w); nextWord(w);
+    }
+    assert.equal(props(w).battleState,"waveClear");
+    w.advance(2000);
+    t.stop(true);
+  };
+  win("sumi-kozo");
+  win("sumi-kozo");
+  win("kami-fubuki");
+  m.begin("battle",{enemyId:"sumi-kozo"});
+  typeWord(w);
+  t.stop(true);
+  const saved = s.parseBackup(s.exportBackup()).battle;
+  assert.deepEqual(plain(saved.wins), {"sumi-kozo":{count:2,atLeast:false},"kami-fubuki":{count:1,atLeast:false}});
+  assert.deepEqual(plain(saved.book),["sumi-kozo","kami-fubuki"]);
+  s.update(save=>{delete save.battle.wins;});
+  m.open();
+  assert.match(w.shown.menus.at(-1).cards[1].progressHtml,/撃破 1回以上/);
+  win("sumi-kozo");
+  assert.deepEqual(plain(s.load().battle.wins["sumi-kozo"]),{count:2,atLeast:true});
+  s.update(save=>{save.battle.wins={"sumi-kozo":{count:-2},"unknown":{count:2}};});
+  assert.equal(s.load().battle.wins, undefined);
+});
+
+test("けいこだけで級を制覇できる。ヒントは数えず、次の自力読みで達成し、後の復習でも減らない", () => {
+  const w = world({dan:false});
+  const {SaveManager:s, KanjiBattleManager:m, KanjiBattleWords:words} = w.context;
+  const pool = words.poolForGrades([10]);
+  const last = pool.at(-1).id;
+  s.update(save=>{save.battle.readIds=pool.slice(0,-1).map(v=>v.id);});
+  function play(hint) {
+    m.begin("keiko",{grades:[10]});
+    for (let i=0; i<20; i++) {
+      if (hint && questionOf(w).id===last) w.view.opts.onHintChange(true);
+      typeWord(w);
+      if (i<19) nextWord(w);
+    }
+    w.advance(2000);
+  }
+  play(true);
+  assert.equal(s.load().battle.readIds.length,pool.length-1);
+  assert.match(w.result(),/あと1語で制覇/);
+  play(false);
+  assert.match(w.result(),/10級 制覇！/);
+  assert.equal(s.load().battle.readIds.length,pool.length);
+  assert.equal(s.load().battle.wins,undefined);
+  s.update(save=>{save.battle.weak[last]=[0,"2026-01-01",1];});
+  play(true);
+  assert.equal(s.parseBackup(s.exportBackup()).battle.readIds.length,pool.length);
+  assert.doesNotMatch(w.result(),/10級 制覇！/);
+  assert.match(w.result(),/kb-conquer/);
 });
 
 console.log(`OK kanji battle flow: ${tests} tests`);

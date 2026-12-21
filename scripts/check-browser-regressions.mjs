@@ -1019,7 +1019,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.21.1')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.23.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {
@@ -1095,6 +1095,50 @@ try {
     await evaluate("NindaApp.showScreen('S5');");
   });
 
+  await test("kanji badges: medals, mastery, no spoilers and earned progress at small widths", async () => {
+    for (const [width,height,theme] of [[1366,768,"night"],[1024,600,"light"],[759,600,"night"],[320,600,"light"]]) {
+      await fresh();
+      await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+      await evaluate(`SaveManager.update(s=>{
+        s.dan="genin";
+        s.battle.book=["sumi-kozo"];
+        s.battle.wins={"sumi-kozo":{count:9,atLeast:false}};
+        s.battle.readIds=KanjiBattleWords.poolForGrades([10,9]).slice(0,-1).map(q=>q.id);
+        Object.assign(s.settings,{display:'${theme}',textSize:'large',lineSpacing:'wide',reduceMotion:true});
+      });NindaApp.showScreen('S1');KanjiBattleManager.open()`);
+      const fits = () => evaluate("Array.from(document.querySelectorAll('.menu-dialog,.menu-card,.kb-reading')).every(e=>e.scrollWidth<=e.clientWidth+1)");
+      assert.ok(await fits(), "boss menu "+width);
+      assert.ok(await evaluate("!!document.querySelector('.kb-medal.gold') && !document.querySelector('.gp-card .kb-wins,.gp-card .kb-reading')"));
+      await screenshot("badges-"+width+".png");
+      await clickVisible("[data-menu-card=keiko]");
+      assert.ok(await fits(), "grade menu "+width);
+      assert.ok(await evaluate("!!document.querySelector('[data-menu-card=keiko-10] .kb-conquer') && !document.querySelector('[data-menu-card=keiko-9] .kb-conquer')"));
+      await screenshot("read-"+width+".png");
+      await evaluate(`NindaApp.closeMenuModal(false);
+        KanjiBattleManager.begin('battle',{enemyId:'sumi-kozo'});
+        (() => {
+          const original=KanjiBattleEngine.summary;
+          const word=KanjiBattleWords.poolForGrades([9]).at(-1);
+          try {
+            KanjiBattleEngine.summary=b=>({...original(b), outcome:"won", words:1, results:[{...word,read:true}]});
+            TrainingManager.finish();
+          } finally {KanjiBattleEngine.summary=original;}
+        })()`);
+      assert.ok(await evaluate(`document.querySelector('.kb-growth').innerText.includes("全語制覇") &&
+        !!document.querySelector(".kb-growth .kb-medal.rainbow") &&
+        document.querySelector(".result-modal").scrollWidth <= document.querySelector(".result-modal").clientWidth+1 &&
+        Array.from(document.querySelectorAll(".result-actions button")).every(b=> {
+          const r=b.getBoundingClientRect();
+          return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })`), "result "+width);
+      await screenshot("conquer-"+width+".png");
+      await clickVisible("[data-modal-action=opponents]");
+      assert.ok(await evaluate("!!document.querySelector('.kb-medal.rainbow') && !!document.querySelector('[data-menu-card=sumi-kozo] .kb-conquer')"));
+    }
+    await send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+    await fresh();await evaluate("NindaApp.applyTheme()");
+  });
+
   await test("kanji mastery: illustrated battles, fallback, locks and all practice grades", async () => {
     await fresh();
     await evaluate("SaveManager.update(s=>{s.dan='genin';});KanjiBattleManager.open()");
@@ -1145,6 +1189,7 @@ try {
     }
     for (const grade of await evaluate("KANJI_BATTLE_DATA.keiko.grades")) {
       await evaluate("KanjiBattleManager.openKeiko()");
+      assert.equal(await evaluate("Array.from(document.querySelectorAll('[data-menu-card^=keiko-]')).filter(c => c.innerText.includes('20語でおわり')).length"), 13);
       await clickVisible('[data-menu-card="keiko-'+grade+'"]');
       assert.ok(await evaluate("KanjiBattleManager.isRunning()"));
       await evaluate("TrainingManager.stop(true)");
@@ -1158,7 +1203,7 @@ try {
       [1366,768,"paper","night"],[1024,600,"paper","light"],[390,640,"paper","night"],
       [1024,600,"scroll","night"],[1024,600,"scroll","light"],[1024,600,"crest","light"],[759,600,"crest","night"],
       [1024,600,"dawn","night"],[1024,600,"dawn","light"],[320,600,"dawn","light"],
-      [1366,768,"victory","night"],[1024,600,"target","night"],[390,700,"tea","light"],[1024,600,"tea","night"]
+      [320,600,"victory","light"],[1366,768,"victory","night"],[1024,600,"target","night"],[390,700,"tea","light"],[1024,600,"tea","night"]
     ]) {
       await fresh();
       await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
@@ -1217,7 +1262,15 @@ try {
         await send("Emulation.setEmulatedMedia",{media:"screen"});
       }
       await screenshot("reward-"+art+"-"+width+"-"+theme+".png");
-      await clickVisible("#resultModalMount [data-modal-action=home]");
+      if (["victory","target","tea"].includes(art)) {
+        assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.result-actions button'),b=>b.textContent)"),
+          ["もういちど","敵を選ぶ","さとへもどる"]);
+        await clickVisible("#resultModalMount [data-modal-action=opponents]");
+        assert.ok(await evaluate("document.getElementById('resultOverlay').hidden && document.querySelector('[data-menu-card=sumi-kozo]').getClientRects().length && !KanjiBattleManager.isRunning()"));
+        await evaluate("NindaApp.closeMenuModal(false)");
+      } else {
+        await clickVisible("#resultModalMount [data-modal-action=home]");
+      }
       assert.ok(await evaluate("!document.querySelector('.rw-hero,.rw-dust') && NindaApp.currentScreen()==='S1'"));
     }
     await send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});

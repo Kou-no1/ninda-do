@@ -7,7 +7,7 @@ const KANJI_BATTLE_DATA = globalThis.KANJI_BATTLE_DATA = {
   unlockDan: "genin",       // 攻撃ゲージあり「実戦バトル」の解放段。けいこは最初から遊べる。
   player: { life: 5 },
   battle: { limitSeconds: 180, questionsPerPick: 40, weakRatio: 1 / 3 },
-  keiko: { questions: 10, enemyId: "keiko-ningyo", grades: [10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1] },
+  keiko: { questions: 20, enemyId: "keiko-ningyo", grades: [10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1] },
   // 1語を打ち切った時にまとめて与えるダメージ:
   //   total = round((perUnit×かな数 + (finishBase + finishPerUnit×かな数) × 速さ倍率 × 連撃倍率) × ヒント倍率)
   //   速さ倍率 = 1 + fastBonus × (敵ゲージののこり割合 0〜1)  連撃倍率 = 1 + min(comboMax, comboStep × 直前までの連撃数)

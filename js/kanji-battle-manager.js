@@ -93,7 +93,7 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
   }
 
   function props(state) {
-    const save = SaveManager.ensure();
+    const save = run.snapshot;
     return KanjiBattleEngine.buildViewProps(run.battle, {
       runId: run.runId, reducedMotion: save.settings.reduceMotion, teacherMode: SaveManager.isTeacherMode(save),
       fingerSymbols: save.settings.fingerSymbols, remainingSeconds: state ? state.remaining : undefined, session: sessionInfo(state)
@@ -120,9 +120,11 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     const rng = KanjiBattleWords.mulberry32(Math.floor(Math.random() * 4294967296));
     const date = today();
     const questions = mode === "keiko" ? data().keiko.questions : 0;
+    const snapshot = SaveManager.ensure();
+    const history = KanjiBattleWords.historyOf(snapshot.battle, date);
     const seen = new Set();
     const pick = (count) => {
-      const items = KanjiBattleWords.pickQuestions(pool, SaveManager.ensure().battle.weak, count, { rng, date, exclude: seen });
+      const items = KanjiBattleWords.pickQuestions(pool, snapshot.battle.weak, count, { rng, history, exclude: seen });
       items.forEach((item) => seen.add(item.id));
       return items;
     };
@@ -130,14 +132,21 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     const label = mode === "keiko" ? `${data().label} ${data().text.keikoName}` : `${data().label} ${battle.enemy.name}`;
     // けいこは語数ちょうどだと、最後の語のあと(演出のまえ)にランナーが終わってしまうので、予備を2つ足す。
     const items = pick(mode === "keiko" ? questions + 2 : data().battle.questionsPerPick);
-    run = { runId: `kanji-${Date.now().toString(36)}-${++runCounter}`, seq: 0, mode, enemyId: enemy ? enemy.id : "", grades, battle,
+    run = { snapshot, shown: [], runId: `kanji-${Date.now().toString(36)}-${++runCounter}`, seq: 0, mode, enemyId: enemy ? enemy.id : "", grades, battle,
       view: currentView(), state: null, ticker: 0, lastTick: 0, endTimer: 0, ending: false, recorded: false, date };
     const thisRun = run;
     TrainingManager.startRunner({
       screen: "S2", stageId: data().stageId, recordId: data().id, purpose: "battle", presentation: "battle",
       title: label, items, mode: "training", guideLevel: 0,
       seconds: mode === "battle" ? data().battle.limitSeconds : 0,
-      advice: false, trackTyping: false, rescue: false, resultContextAction: false,
+      advice: false, trackTyping: false, rescue: false,
+      resultContextAction: {
+        id: "opponents", label: "敵を選ぶ",
+        run() {
+          TrainingManager.stop(true);
+          open();
+        }
+      },
       refillItems: () => pick(20),
       retry: () => begin(mode, options),
       onStart(state) {
@@ -150,7 +159,8 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
         thisRun.ticker = window.setInterval(() => onTick(thisRun), TICK_MS);
       },
       onItemStart(item, state) {
-        if (run !== thisRun) return;
+        if (run !== thisRun || thisRun.ending) return;
+        thisRun.shown.push(item.id);
         state.guideLevel = 0;
         apply(thisRun, KanjiBattleEngine.startQuestion(thisRun.battle, item));
       },
@@ -224,17 +234,27 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     return KanjiBattleEngine.summary(battle);
   }
 
-  // 結果を保存する。読めなかった語だけを記録し、先生モード(SaveManager.update が書かない)では何も残さない。
+  // 結果を保存する。出題履歴と苦手語を記録し、先生モード(SaveManager.update が書かない)では何も残さない。
   function record(thisRun, summary) {
     if (thisRun.recorded) return;
     thisRun.recorded = true;
-    if (!summary.results.length && summary.outcome !== "won") return;
+    if (!thisRun.shown.length || SaveManager.isTeacherMode(thisRun.snapshot)) return;
     SaveManager.update((save) => {
       const battle = save.battle;
+      const q = thisRun.battle.question;
+      const unfinished = q && thisRun.shown.length > summary.results.length &&
+        (summary.unfinished || q.hintUsed || q.attacked) ? q.id : null;
+      Object.assign(battle, KanjiBattleWords.remember(battle, thisRun.shown, summary.results, unfinished));
       battle.weak = KanjiBattleWords.recordResults(battle.weak, summary.results.map((entry) => ({ id: entry.id, read: entry.read })), thisRun.date);
-      if (thisRun.mode === "battle" && summary.outcome !== "aborted") {   // 途中でやめたときは、最高スコアも図鑑も動かさない
+      if (thisRun.mode === "battle" && summary.outcome !== "aborted" && (summary.results.length || summary.outcome === "won")) {   // 途中でやめたときは、最高スコアも図鑑も動かさない
         battle.best[thisRun.enemyId] = Math.max(battle.best[thisRun.enemyId] || 0, summary.score);
-        if (summary.outcome === "won" && !battle.book.includes(thisRun.enemyId)) battle.book.push(thisRun.enemyId);
+        if (summary.outcome === "won") {
+          const id = thisRun.enemyId;
+          const before = KanjiBattleWords.victories(battle,id);
+          battle.wins ||= {};
+          battle.wins[id] = {count: Math.min(Number.MAX_SAFE_INTEGER, before.count + 1), atLeast: before.atLeast};
+          if (!battle.book.includes(id)) battle.book.push(id);
+        }
       }
     });
   }
@@ -259,12 +279,60 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
   }
 
   function cancel(thisRun) {
-    if (!thisRun.recorded && thisRun.battle.results.length) {
+    if (!thisRun.recorded && thisRun.shown.length) {
       if (!thisRun.battle.outcome) KanjiBattleEngine.finish(thisRun.battle, "aborted");
       record(thisRun, KanjiBattleEngine.summary(thisRun.battle));
     }
     cleanup(thisRun);
     if (run === thisRun) run = null;
+  }
+
+  function winLabel(battle, id) {
+    const {count, atLeast, seal, next} = KanjiBattleWords.victories(battle, id);
+    const badge = seal ? `<b class="kb-medal ${seal.color}">${seal.label}</b>` : "";
+    const goal = next ? `<span>あと${next.at-count}勝で${next.label}の印</span>` : "";
+    return `<span class="kb-wins">${badge}<b>撃破 ${count}回${atLeast ? "以上" : ""}</b>${goal}</span>`;
+  }
+
+  function blossom(count) {
+    const petal = '<path d="M0 1Q-8-5-3-11L0-9L3-11Q8-5 0 1"/>';
+    return `<span class="kb-blossoms"><svg viewBox="-13 -13 26 26" width="18" height="18" aria-hidden="true" fill="currentColor">
+      ${[0,72,144,216,288].map(a=>`<g transform="rotate(${a})">${petal}</g>`).join("")}
+      <circle r="2" fill="#ffe09b"/></svg>桜印 ${count}こ</span>`;
+  }
+
+  function readingLabel(progress, singleGrade) {
+    const {read, total, flowers, complete} = progress;
+    const left = total - read;
+    const goal = left <= 10 - read%10 ? `あと${left}語で制覇` : `あと${10-read%10}語で桜印`;
+    const award = complete ? '<b class="kb-conquer">制覇</b>' :
+      singleGrade ? `<span>${goal}</span>` : left <= 10 ? `<span>あと${left}語で制覇</span>` : "";
+    return `<span class="kb-reading">
+      <span class="kb-reading-line"><b>自力で読めた <span class="kb-frac">${read} / ${total}語</span></b>${singleGrade ? blossom(flowers) : ""}${award}</span>
+      <span class="kb-track" aria-hidden="true"><span style="width:${total ? read/total*100 : 0}%"></span></span>
+
+    </span>`;
+  }
+
+  function growthHtml(thisRun, summary) {
+    if (SaveManager.isTeacherMode(thisRun.snapshot) || summary.outcome === "aborted") return "";
+    const saved = SaveManager.ensure().battle;
+    const measure = battle => KanjiBattleWords.progressForGrades(KanjiBattleWords.historyOf(battle), thisRun.grades);
+    const before = measure(thisRun.snapshot.battle);
+    const now = measure(saved);
+    const gains = [];
+    if (now.read > before.read) gains.push(`新しく読めた！ ＋${now.read-before.read}語`);
+    if (now.flowers > before.flowers) gains.push(`桜印 ＋${now.flowers-before.flowers}こ`);
+    for (const grade of now.completeGrades) {
+      if (!before.completeGrades.includes(grade)) gains.push(`${data().gradeLabel(grade)} 制覇！`);
+    }
+    if (now.complete && !before.complete && thisRun.grades.length > 1) gains.push("全語制覇！");
+    const win = thisRun.mode === "battle" && summary.outcome === "won" ? winLabel(saved,thisRun.enemyId) : "";
+    const label = thisRun.grades.length === data().keiko.grades.length ? "全級" : thisRun.grades.map(g=>data().gradeLabel(g)).join("〜");
+    return `<div class="kb-growth" role="status">
+      ${win}${gains.length ? `<strong>${gains.map(message => `<span>${esc(message)}</span>`).join(" ")}</strong>` : ""}
+      <span class="kb-range">${label}</span>${readingLabel(now,thisRun.grades.length === 1)}
+    </div>`;
   }
 
   function resultHtml(thisRun, state) {
@@ -276,6 +344,7 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     return `<h2>${esc(title)}</h2>
       <div class="battle-result">
         <p class="battle-result-enemy">${esc(summary.enemyName)}</p>
+        ${growthHtml(thisRun, summary)}
         <div class="result-summary-grid">
           <div><span>読めた語</span><strong>${readCount} / ${summary.words}</strong></div>
           <div><span>スコア</span><strong>${summary.score}</strong></div>
@@ -294,18 +363,22 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     const teacher = SaveManager.isTeacherMode(save);
     const text = data().text;
     const gradeLabel = grade => data().gradeLabel(grade);
+    const history = KanjiBattleWords.historyOf(save.battle, today());
+    const all = KanjiBattleWords.progressForGrades(history, data().keiko.grades);
     const cards = [{
-      id: "keiko", name: text.keikoName, desc: text.keikoDesc, meta: `${data().keiko.questions}語 ／ 10〜1級`,
+      id: "keiko", name: text.keikoName, desc: `10〜1級 ／ ${data().keiko.questions}語 ／ 時間制限なし`, meta: "自力で10語読むと桜印。全部読めたら制覇！",
+      progressHtml: `<span class="kb-overall">制覇した級 ${all.completeGrades.length} / ${data().keiko.grades.length}　${blossom(all.flowers)}</span>${readingLabel(all,false)}`,
       run() { openKeiko(); }
     }].concat(data().enemies.map((enemy) => {
       const {unlocked,label,index} = data().enemyGate(enemy,save);
       const best = save.battle.best[enemy.id];
-      const slain = save.battle.book.includes(enemy.id);
+      const progress = unlocked && KanjiBattleWords.progressForGrades(history,enemy.grades);
       return {
         id: enemy.id, name: "第"+(index+1)+"戦　"+(unlocked ? enemy.name : "？？？"), locked: !unlocked,
         portrait: enemy.artId,
         desc: unlocked ? enemy.grades.map(gradeLabel).join("〜") : "",
-        meta: unlocked ? `HP ${enemy.hp}${slain ? " ／ たおした" : ""}${best ? ` ／ ベスト ${best}` : ""}` : label+"で かいほう",
+        meta: unlocked ? `HP ${enemy.hp}${best ? ` ／ ベスト ${best}` : ""}` : label+"で かいほう",
+        progressHtml: unlocked ? winLabel(save.battle,enemy.id) + readingLabel(progress,false) : "",
         run() { begin("battle", { enemyId: enemy.id }); }
       };
     }));
@@ -318,12 +391,19 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     const text = data().text;
     const teacher = SaveManager.isTeacherMode();
     const grades = data().keiko.grades;
-    const cards = grades.map((grade) => ({
-      id: `keiko-${grade}`, name: data().gradeLabel(grade), desc: grade < 2 ? "辞書から選んだ練習用（級は目安）" : text.keikoDesc,
-      meta: `${KanjiBattleWords.poolForGrades([grade]).length}語 ／ ${data().keiko.questions}語でおわり`,
-      run() { begin("keiko", { grades: [grade] }); }
-    }));
-    cards.push({ id: "keiko-all", name: "ぜんぶ（10〜1級）", desc: text.keikoDesc, meta: `${data().keiko.questions}語でおわり`, run() { begin("keiko", { grades }); } });
+    const history = KanjiBattleWords.historyOf(SaveManager.ensure().battle, today());
+    function practiceCard(levels, grade) {
+      const progress = KanjiBattleWords.progressForGrades(history,levels);
+      return {
+        id: "keiko-" + (grade || "all"), name: grade ? data().gradeLabel(grade) : "ぜんぶ（10〜1級）",
+        desc: grade && grade < 2 ? "辞書から選んだ練習用（級は目安）" : "時間制限なし・ヒントあり",
+        meta: `出題ずみ ${progress.seen}/${progress.total}語 ／ ふくしゅう ${progress.due}語 ／ ${data().keiko.questions}語でおわり`,
+        progressHtml: readingLabel(progress,!!grade),
+        run() { begin("keiko", {grades: levels}); }
+      };
+    }
+    const cards = grades.map(grade => practiceCard([grade],grade));
+    cards.push(practiceCard(grades));
     NindaApp.openMenuModal({ title: `${data().label} ／ ${text.keikoName}`, teacherBadge: teacher, cards, back: { label: "もどる", run: open } });
   }
 

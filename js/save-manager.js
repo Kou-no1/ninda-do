@@ -76,7 +76,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     return garden;
   }
 
-  // 漢字の陣の保存欄。読めなかった語だけを(多くても weakMax 件)記録する。
+  // 漢字の陣の保存欄。苦手記録と、任意の出題順・未完了の復習候補を保持する。
   //   weak: { 語ID: [段 0〜6, 次に出す日, まちがえた回数] }  best: { 敵ID: 最高スコア }  book: [たおした敵のID]
   function normalizeBattle(value) {
     const battle = { v: 1, weak: {}, best: {}, book: [] };
@@ -92,11 +92,23 @@ const SaveManager = globalThis.SaveManager = (function () {
       if (!Number.isInteger(level) || level < 0 || level > 6 || !/^\d{4}-\d{2}-\d{2}$/.test(due) || !Number.isInteger(wrong) || wrong < 1) continue;
       battle.weak[id] = [level, due, Math.min(wrong, 999)];
     }
+    for (const key of ["seen", "pending", "readIds"]) {
+      if (!Array.isArray(value[key])) continue;
+      const ids = value[key].slice(-6000).filter(id => typeof id === "string" && /^g(10|[1-9]|[12]\.5)-yomi-\d{1,10}$/.test(id));
+      if (ids.length) battle[key] = [...new Set(ids)];
+    }
     const best = value.best && typeof value.best === "object" && !Array.isArray(value.best) ? value.best : {};
     for (const [id, score] of Object.entries(best)) {
       if (enemyIds.includes(id) && Number.isSafeInteger(score) && score >= 0) battle.best[id] = score;
     }
     battle.book = Array.isArray(value.book) ? [...new Set(value.book.filter((id) => enemyIds.includes(id)))] : [];
+    // 旧版は撃破済みかどうかだけ。回数が分からないときは確実に言える下限を保つ。
+    for (const id of battle.book) {
+      const win = value.wins?.[id];
+      if (!Number.isSafeInteger(win?.count) || win.count < 1) continue;
+      battle.wins ||= {};
+      battle.wins[id] = {count: win.count, atLeast: win.atLeast === true};
+    }
     return battle;
   }
 

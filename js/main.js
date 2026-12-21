@@ -1,4 +1,4 @@
-const APP_VERSION = "1.21.1";
+const APP_VERSION = "1.23.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -530,6 +530,7 @@ const NindaApp = globalThis.NindaApp = (function () {
           <strong class="menu-card-title">${card.locked ? `${lockIcon()}<span class="visually-hidden">ロック中</span>` : ""}${escapeHtml(card.name)}</strong>
           <span class="menu-card-desc">${escapeHtml(card.desc || "")}</span>
           <span class="menu-card-meta">${escapeHtml(card.meta || "")}</span>
+          ${card.progressHtml || ""}
         </span>
         ${card.badgeHtml ? `<span class="menu-card-badge">${card.badgeHtml}</span>` : ""}
       </button>`;
