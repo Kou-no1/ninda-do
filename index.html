@@ -79,6 +79,19 @@
         <svg class="village-print" viewBox="0 0 1440 422" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false"><use href="#wood-print"/></svg>
         <h2><svg aria-hidden="true" viewBox="0 0 64 64"><use href="#wood-mark"/></svg>キーの里</h2>
       </div>
+      <div class="battle-feature">
+        <button type="button" id="battleHero" aria-haspopup="dialog">
+          <span class="bh-art" aria-hidden="true">
+            <video id="heroMovie" muted playsinline loop preload="none" disablepictureinpicture>
+              <source src="media/kanji-hero.webm" type="video/webm">
+              <source src="media/kanji-hero.mp4" type="video/mp4">
+            </video>
+          </span>
+          <span class="bh-copy"><span>漢字バトル</span><strong>漢字の陣</strong><span>読みをうって、てきをたおせ！</span></span>
+          <span class="bh-action"><span id="heroGate"></span><span id="heroLink"></span></span>
+        </button>
+        <button type="button" id="heroMotion" hidden aria-controls="heroMovie" aria-label="映像を一時停止">Ⅱ</button>
+      </div>
       <main class="home-grid">
         <section class="map-panel" aria-label="修行マップ">
           <div id="mapMount" class="mountain-map"></div>

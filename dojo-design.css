@@ -115,3 +115,75 @@
   .gate-print,.village-print,.dojo-print { display: none; }
   .guide-area .key.next { outline: 3px double Highlight; }
 }
+
+/* S1 — 漢字の陣。鍵は実戦だけにかけ、見本へはいつでも進める。 */
+#S1 .village-banner { height: 74px; margin-bottom: 12px; }
+#S1 .village-banner h2 { font-size: 30px; padding-inline: 24px; }
+#S1 .village-banner h2 svg { width: 32px; }
+#S1 .village-print { width: min(48%, 350px); }
+#battleHero {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center;
+  justify-content: space-between; width: 100%; min-height: 166px; padding: 14px 3%;
+  margin: 0 0 20px; text-align: left; border: 1px solid #ddb36d; border-radius: 4px;
+  background: linear-gradient(110deg,#151c30,#182b43 50%,#131d31); color: #fff3d5; line-height: 1.45;
+}
+#battleHero[data-locked=true] { background: #111c2e; border-color: #94866d; }
+.battle-feature { position: relative; }
+
+#battleHero .bh-art {
+  position: absolute; left: 53%; top: 50%; transform: translate(-50%,-50%);
+  height: 100%; aspect-ratio: 640 / 276; max-width: 53%; z-index: -1;
+  background: url("media/kanji-hero-poster.webp") center / 305% 100% no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 14% 86%, transparent);
+}
+#battleHero video { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+#battleHero video.playing { opacity: 1; }
+#battleHero[data-locked=true] .bh-art { opacity: .65; filter: saturate(.68); }
+#heroMotion {
+  position: absolute; bottom: 6px; right: 27%; width: 42px; height: 42px; min-height: 0;
+  padding: 0; border: 1px solid #ffda9177; border-radius: 50%; background: #091627d9; color: #fff3d5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-reduce-motion=true]) #battleHero.bh-unlock .bh-art { animation: hero-unlock .85s ease-out; }
+}
+@keyframes hero-unlock {
+  from { opacity: .65; filter: saturate(.68); }
+  65% { filter: saturate(1.3) brightness(1.18); }
+  to { opacity: 1; filter: none; }
+}
+#battleHero .bh-copy, #battleHero .bh-action { display: grid; gap: 5px; }
+#battleHero .bh-copy > span:first-child { color: #ffcd77; letter-spacing: .2em; }
+#battleHero strong { font: 900 clamp(44px,4.8vw,64px)/1.1 var(--mincho); letter-spacing: .07em; }
+#battleHero .bh-action { justify-items: center; gap: 10px; }
+#heroGate { display: flex; align-items: center; gap: 6px; }
+#heroLink { border: 1px solid #ffd48c; padding: 10px 16px; background: #ffd48c; color: #271914; border-radius: 4px; }
+#battleHero[data-locked=true] #heroLink { background: #162337; color: #ffda91; }
+#battleHero:is(:hover,:focus-visible) #heroLink { background: #fff0c6; color: #211823; }
+#battleHero:focus-visible { outline: 3px solid var(--chochin); outline-offset: 3px; }
+@media (max-width: 1050px), (max-height: 670px) {
+  #S1 { padding-top: 6px; }
+  #S1 .topbar { margin-bottom: 6px; padding-block: 6px; }
+  #S1 .village-print { width: min(48%, 255px); }
+  #S1 .village-banner { height: 54px; margin-bottom: 8px; }
+  #S1 .village-banner h2 { font-size: 24px; }
+  #battleHero { min-height: 124px; padding: 8px 2%; margin-bottom: 12px; }
+  #battleHero strong { font-size: 40px; }
+  #battleHero .bh-copy { gap: 2px; }
+}
+@media (max-width: 900px) {
+  #battleHero .bh-copy > span:last-child { font-size: 14px; }
+  #heroLink { padding-inline: 9px; }
+}
+@media (max-width: 740px) {
+  #battleHero { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 0 12px 12px; }
+  #battleHero .bh-art { position: relative; inset: auto; transform: none; grid-area: 1/1; width: calc(100% + 24px); max-width: none; margin-inline: -12px; height: auto; mask-image: linear-gradient(0deg,transparent,#000 17%); }
+  #battleHero .bh-copy { gap: 0; }
+  #heroMotion { top: 6px; right: 6px; }
+  #battleHero .bh-action { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font-size: .9em; }
+  #battleHero .bh-copy > span:last-child { text-shadow: 0 1px 3px #000,0 0 6px #000; }
+  #battleHero strong { font-size: clamp(30px,8.3vw,42px); }
+}
+@media (max-width: 430px) {
+
+  #battleHero .bh-action { font-size: 14px; }
+}

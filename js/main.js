@@ -1,4 +1,4 @@
-const APP_VERSION = "1.18.0";
+const APP_VERSION = "1.19.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -124,6 +124,47 @@ const NindaApp = globalThis.NindaApp = (function () {
     showScreen(SaveManager.load() ? "S1" : "S0");
   }
 
+  function wireHeroMovie() {
+    const movie = byId("heroMovie");
+    const control = byId("heroMotion");
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const hero = byId("battleHero");
+    let stopped = false, failed = false, visible = true;
+    function sync() {
+      const still = failed || media.matches || document.body.dataset.reduceMotion === "true";
+      control.hidden = still;
+      control.textContent = stopped ? "▶" : "Ⅱ";
+      control.setAttribute("aria-label", stopped ? "映像を再生" : "映像を一時停止");
+      if (still) movie.classList.remove("playing");
+      if (still || stopped || !visible || document.hidden || byId("S1").hidden ||
+          !byId("menuOverlay").hidden || document.querySelector("dialog.gp[open]")) {
+        movie.pause();
+        return;
+      }
+      if (!movie.paused) return;
+      movie.muted = true;
+      movie.play().catch(error => {
+        if (error.name === "AbortError") return;
+        if (error.name === "NotAllowedError") stopped = true;
+        else failed = true;
+        sync();
+      });
+    }
+    movie.addEventListener("playing", () => movie.classList.add("playing"));
+    movie.addEventListener("error", () => { failed = true; sync(); });
+    control.addEventListener("click", () => { stopped = !stopped; sync(); });
+    media.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("pagehide", () => movie.pause());
+    window.addEventListener("pageshow", sync);
+    const changes = new MutationObserver(sync);
+    changes.observe(document.body, { childList: true, attributes: true, attributeFilter: ["data-reduce-motion"] });
+    for (const id of ["S1", "menuOverlay"]) changes.observe(byId(id), { attributes: true, attributeFilter: ["hidden"] });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); }).observe(hero);
+    }
+  }
+
   function wireNavigation() {
     document.querySelectorAll("[data-screen]").forEach((button) => {
       button.addEventListener("click", () => showScreen(button.dataset.screen));
@@ -148,6 +189,12 @@ const NindaApp = globalThis.NindaApp = (function () {
         return;
       }
       openStageMenu(currentStage().id);
+    });
+    const hero = byId("battleHero");
+    wireHeroMovie();
+    hero.addEventListener("click", () => {
+      if (KanjiBattleManager.battleUnlocked(SaveManager.ensure())) KanjiBattleManager.open();
+      else GamePreview.open("kanji-jin", hero);
     });
     byId("gameSamples").addEventListener("click", GamePreview.gallery);
     byId("jissenButton").addEventListener("click", openJissenMenu);
@@ -304,6 +351,13 @@ const NindaApp = globalThis.NindaApp = (function () {
     const teacher = SaveManager.isTeacherMode();
     const stage = currentStage();
     const teacherDan = teacherDanTargetId ? RANK_DATA.dans.find((item) => item.id === teacherDanTargetId) : null;
+    const battle = GamePreviewData.progress("kanji-jin", save);
+    const hero = byId("battleHero");
+    const newlyOpen = hero.dataset.locked === "true" && battle.unlocked && !teacher;
+    hero.dataset.locked = String(!battle.unlocked);
+    hero.classList.toggle("bh-unlock", newlyOpen);
+    byId("heroGate").innerHTML = battle.unlocked ? (teacher ? "先生モード・記録なし" : "実戦バトル") : lockIcon() + escapeHtml(battle.unlockLabel);
+    byId("heroLink").textContent = battle.unlocked ? "相手をえらぶ ›" : "あそびかたを見る ›";
     const rankLabel = currentRankLabel(save);
     byId("currentRank").textContent = `${save.name} ／ ${rankLabel}`;
     byId("nextGoal").textContent = teacherDan

@@ -1,11 +1,11 @@
 // Change the release when any shipped resource changes. An entire release installs or none does.
-const RELEASE = "1.18.0";
+const RELEASE = "1.19.0";
 const scope = new URL(self.registration.scope);
 const prefix = "ninda-do:shell:" + encodeURIComponent(scope.pathname) + ":";
 const cacheName = prefix + RELEASE;
 const assets = [
   "index.html", "poster.html", "style.css", "dojo-design.css", "kanji-battle.css", "game-preview.css", "data/game-preview-data.js", "js/game-preview-manager.js", "favicon.svg", "manifest.webmanifest",
-  "icons/ninda-192.png", "icons/ninda-512.png", "icons/ninda-180.png",
+  "icons/ninda-192.png", "icons/ninda-512.png", "media/kanji-hero.webm", "media/kanji-hero.mp4", "media/kanji-hero-poster.webp", "icons/ninda-180.png",
   ...["finger", "romaji", "jutsu", "nickname", "curriculum", "rank", "learning", "game", "garden", "kanji-battle", "literature"]
     .map(name => "data/" + name + "-data.js"),
   ...["nyumon-words", ...Array.from({length: 10}, (_, i) => "kyu" + (i + 1) + "-words"), "dan-words", "dan-sentences",
@@ -28,6 +28,21 @@ self.addEventListener("activate", event => {
     await self.clients.claim();
   })());
 });
+// Media decoders request byte ranges, including when offline. Cache only full files.
+async function mediaResponse(response, range) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!match || (!match[1] && !match[2])) return response;
+  const body = await response.blob();
+  const size = body.size;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  if (start > end) return new Response(null, {status:416, headers:{"Content-Range":"bytes */" + size}});
+  return new Response(body.slice(start, end + 1, body.type), {status:206, headers:{
+    "Content-Type": body.type, "Accept-Ranges":"bytes", "Content-Length": String(end - start + 1),
+    "Content-Range": "bytes " + start + "-" + end + "/" + size
+  }});
+}
+
 self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -39,10 +54,13 @@ self.addEventListener("fetch", event => {
   if (!known.has(key) || (url.search && request.mode !== "navigate")) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const hit = await cache.match(key);
-    if (hit) return hit;
-    // Repair a missing public file online without caching an arbitrary incoming request.
-    await cache.add(shellRequest(key));
-    return (await cache.match(key)) || Response.error();
+    let hit = await cache.match(key);
+    if (!hit) {
+      await cache.add(shellRequest(key));
+      hit = await cache.match(key);
+    }
+    if (!hit) return Response.error();
+    const range = request.headers.get("range");
+    return range && /\.(webm|mp4)$/.test(key) ? mediaResponse(hit, range) : hit;
   })());
 });
