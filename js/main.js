@@ -1,4 +1,4 @@
-const APP_VERSION = "1.17.0";
+const APP_VERSION = "1.18.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -149,6 +149,7 @@ const NindaApp = globalThis.NindaApp = (function () {
       }
       openStageMenu(currentStage().id);
     });
+    byId("gameSamples").addEventListener("click", GamePreview.gallery);
     byId("jissenButton").addEventListener("click", openJissenMenu);
     byId("frontierButton").addEventListener("click", () => openStageMenu(SaveManager.ensure().unlockedStage));
     byId("todayButton").addEventListener("click", () => LearningManager.open("today"));
@@ -249,6 +250,7 @@ const NindaApp = globalThis.NindaApp = (function () {
   }
 
   function showScreen(id) {
+    GamePreview.close();
     applyTheme();
     currentScreen = id;
     screens.forEach((screenId) => {
@@ -410,7 +412,7 @@ const NindaApp = globalThis.NindaApp = (function () {
         }
       });
     }
-    openMenuModal({ title: "実戦の間", cards, teacherBadge: teacher });
+    openMenuModal({ title: "実戦の間", cards, focusCard: options.focusCard, teacherBadge: teacher });
   }
 
   function openBanzukeCourseMenu() {
@@ -444,12 +446,26 @@ const NindaApp = globalThis.NindaApp = (function () {
   }
 
   function openMenuModal(options) {
+    GamePreview.close();
     const overlay = byId("menuOverlay");
     const mount = byId("menuModalMount");
     if (!overlay || !mount) return;
     const previousFocus = menuState ? menuState.previousFocus : document.activeElement;
     const actionMap = {};
     const cardsHtml = options.cards.map((card) => {
+      // Only known games offer previews. Exam and replay locks remain inert.
+      if ((card.locked || card.sample) && GamePreviewData.game(card.id)) {
+        const p = GamePreviewData.progress(card.id, SaveManager.ensure());
+        actionMap[card.id] = () => GamePreview.open(card.id, mount.querySelector('[data-menu-card="' + card.id + '"]'));
+        return `<button type="button" class="menu-card gp-card" data-menu-card="${escapeHtml(card.id)}"
+          data-preview-locked="${!p.unlocked}" aria-haspopup="dialog">
+          <span class="menu-card-main">
+            <strong class="menu-card-title">${p.unlocked ? "" : lockIcon()}${escapeHtml(p.displayName)}</strong>
+            <span><b class="gp-badge">${p.unlockLabel}</b></span>
+            <span class="gp-progress">${p.progressText}</span>
+            <span class="gp-link">あそびかたを見る ›</span>
+          </span></button>`;
+      }
       actionMap[card.id] = card.locked ? null : card.run;
       return `<button type="button" class="menu-card ${card.locked ? "locked" : ""}" data-menu-card="${escapeHtml(card.id)}" aria-disabled="${card.locked ? "true" : "false"}">
         <span class="menu-card-main">
@@ -467,7 +483,7 @@ const NindaApp = globalThis.NindaApp = (function () {
           ${options.back ? `<button type="button" class="menu-back" data-menu-back>${escapeHtml(options.back.label)}</button>` : ""}
         </div>
       </div>
-      <div class="menu-card-list">${cardsHtml}</div>${options.footerHtml || ""}`;
+      <div class="menu-card-list${options.gallery ? " gp-list" : ""}">${cardsHtml}</div>${options.footerHtml || ""}`;
     menuState = { overlay, mount, previousFocus, actionMap, back: options.back || null };
     overlay.hidden = false;
     overlay.onclick = (event) => {
@@ -479,11 +495,13 @@ const NindaApp = globalThis.NindaApp = (function () {
     const backButton = mount.querySelector("[data-menu-back]");
     if (backButton) backButton.addEventListener("click", () => options.back.run());
     wireMenuKeyboard();
-    const firstCard = mount.querySelector("[data-menu-card]");
-    if (firstCard) window.setTimeout(() => firstCard.focus(), 0);
+    const firstCard = (options.focusCard && mount.querySelector('[data-menu-card="' + options.focusCard + '"]'))
+      || mount.querySelector("[data-menu-card]");
+    if (firstCard) window.setTimeout(() => { if (firstCard.isConnected && !GamePreview.isOpen()) firstCard.focus(); }, 0);
   }
 
   function closeMenuModal(restoreFocus) {
+    GamePreview.close();
     if (!menuState) return;
     const previousFocus = menuState.previousFocus;
     menuState.overlay.hidden = true;
@@ -503,6 +521,13 @@ const NindaApp = globalThis.NindaApp = (function () {
     menuKeyListenerReady = true;
     document.addEventListener("keydown", (event) => {
       if (!menuState || menuState.overlay.hidden) return;
+      if (GamePreview.isOpen()) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          GamePreview.close();
+        }
+        return;
+      }
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopImmediatePropagation();
