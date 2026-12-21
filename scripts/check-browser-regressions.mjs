@@ -1018,7 +1018,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.18.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.19.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {
@@ -1092,6 +1092,45 @@ try {
     const bytes = Buffer.from(rubric.data, "base64");fs.writeFileSync(path.join(output,"observation.pdf"),bytes);
     assert.equal((bytes.toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length, 1);
     await evaluate("NindaApp.showScreen('S5');");
+  });
+
+  await test("hero opens the sample before genin and the opponent list afterwards", async () => {
+    await fresh("kyu6");
+    await evaluate("NindaApp.showScreen('S1');window.scrollTo(0,0)");
+    await send("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-motion",value:"no-preference"}]});
+    await evaluate("document.body.dataset.reduceMotion='false'");
+    await evaluate("window.heroMovieTest=document.getElementById('heroMovie');heroMovieTest.play()");
+    assert.ok(await evaluate("heroMovieTest.muted && heroMovieTest.loop && heroMovieTest.videoWidth===640"));
+    await clickVisible("#heroMotion");
+    assert.ok(await evaluate("heroMovieTest.paused"));
+    await clickVisible("#heroMotion");
+    await evaluate("document.body.dataset.reduceMotion='true'");
+    assert.ok(await evaluate("heroMovieTest.paused && document.getElementById('heroMotion').hidden"));
+    await evaluate("document.body.dataset.reduceMotion='false'");
+    const before = await evaluate("JSON.stringify(SaveManager.ensure())");
+    for (const [width,height,theme] of [[1366,768,"night"],[1024,600,"light"],[759,600,"night"],[390,844,"light"],[320,600,"night"]]) {
+      await send("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:false});
+      await evaluate(`Object.assign(document.body.dataset,{theme:'${theme}',textSize:'large',lineSpacing:'wide'})`);
+      await screenshot("hero-"+width+".png");
+      assert.ok(await evaluate(`(() => {
+        const hero = document.getElementById("battleHero"), r = hero.getBoundingClientRect();
+        return hero.dataset.locked === "true" && r.bottom <= innerHeight && hero.scrollWidth <= hero.clientWidth + 1 &&
+          document.documentElement.scrollWidth <= innerWidth && r.bottom <= document.querySelector(".home-grid").getBoundingClientRect().top;
+      })()`), String(width));
+    }
+    await clickVisible("#battleHero");
+    assert.equal(await evaluate("document.querySelector('dialog.gp').dataset.scene"), "kanji-jin");
+    await clickVisible("[data-close]");
+    assert.equal(await evaluate("document.activeElement.id"), "battleHero");
+    assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())"), before);
+    await send("Emulation.setDeviceMetricsOverride", {width:1366,height:768,deviceScaleFactor:1,mobile:false});
+    for (const teacher of [true,false]) {
+      await evaluate(`SaveManager.setSetting('teacherMode',${teacher});if(!${teacher})SaveManager.update(s=>{s.dan='genin';s.currentStage=s.unlockedStage='kyu1'});NindaApp.showScreen('S1');window.scrollTo(0,0)`);
+      if (!teacher) await screenshot("hero-open.png");
+      await clickVisible("#battleHero");
+      assert.equal(await evaluate("document.querySelector('[data-menu-card=sumi-kozo]').getAttribute('aria-disabled')"),"false");
+      await evaluate("NindaApp.closeMenuModal(true)");
+    }
   });
 
   await test("preview loop, pause, jump, focus, keyboard and cleanup never write progress", async () => {

@@ -7,7 +7,7 @@ import path from "node:path";
 export async function checkPwa({root, send, evaluate, delay}) {
   const prefix = "/class/ninda-do/";
   const mime = {".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css",
-    ".webmanifest":"application/manifest+json; charset=utf-8", ".svg":"image/svg+xml", ".png":"image/png"};
+    ".webmanifest":"application/manifest+json; charset=utf-8", ".svg":"image/svg+xml", ".png":"image/png", ".webp":"image/webp", ".webm":"video/webm", ".mp4":"video/mp4"};
   let release, breakInstall = false, refused = 0, serverOffline = false, offlineRequests = 0;
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
@@ -16,7 +16,7 @@ export async function checkPwa({root, send, evaluate, delay}) {
     if (url.pathname === "/outside") { res.writeHead(200, {"Content-Type":"text/html"}).end("<title>outside</title>"); return; }
     if (!url.pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
     const file = url.pathname.slice(prefix.length) || "index.html";
-    if (!/^(?:(?:data\/words\/|js\/|data\/|icons\/)?[a-z0-9-]+\.(?:html|css|js|png|svg|webmanifest))$/.test(file)) {
+    if (!/^(?:(?:data\/words\/|js\/|data\/|icons\/|media\/)?[a-z0-9-]+\.(?:html|css|js|png|webp|webm|mp4|svg|webmanifest))$/.test(file)) {
       res.writeHead(404).end(); return;
     }
     if (breakInstall && file === "poster.html") { refused++; res.writeHead(503).end(); return; }
@@ -87,7 +87,10 @@ export async function checkPwa({root, send, evaluate, delay}) {
     assert.ok((await evaluate("caches.keys()")).includes("other-class-app"));
     serverOffline = true;
     await send("Network.emulateNetworkConditions", {offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await send("Emulation.setEmulatedMedia", { features: [{name:"prefers-reduced-motion",value:"no-preference"}] });
     await visit(base+"?from=home");
+    await until("document.querySelector('#heroMovie').currentTime > 0");
+    assert.ok(await evaluate("document.querySelector('#heroMovie').muted"));
     assert.equal(await evaluate("SaveManager.ensure().name"), "びん");
     await evaluate("NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu10',title:'印',items:[{text:'fj',kind:'in'}],guideLevel:3,mode:'training'});__key('f');__key('j');");
     await until("!document.getElementById('resultOverlay').hidden");
