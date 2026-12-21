@@ -373,7 +373,7 @@ try {
   await test("literature menu unlocks by dan and preserves ruby/source in timed play", async () => {
     await fresh("kyu1");
     await evaluate("SaveManager.update(s=>{s.dan='chunin';});NindaApp.openJissenMenu();");
-    assert.equal(await evaluate("document.querySelector('[data-menu-card=koten-jissen]').getAttribute('aria-disabled')"), "true");
+    assert.equal(await evaluate("document.querySelector('[data-menu-card=koten-jissen]').getAttribute('data-preview-locked')"), "true");
     await evaluate("NindaApp.closeMenuModal(false);SaveManager.update(s=>{s.dan='jonin';});NindaApp.openJissenMenu();");
     assert.notEqual(await evaluate("document.querySelector('[data-menu-card=koten-jissen]').getAttribute('aria-disabled')"), "true");
     await evaluate("NindaApp.closeMenuModal(false);ExamManager.startJissen('koten-jissen');");
@@ -523,7 +523,7 @@ try {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await evaluate("DAN_WORDS.words=__danPool.slice();SaveManager.update(s=>{s.dan='genin';});NindaApp.openJissenMenu();");
     await evaluate("document.querySelector('[data-menu-card=courier]').click();");
-    assert.equal(await evaluate("document.querySelector('[data-menu-card=yama-bin]').getAttribute('aria-disabled')"), "true");
+    assert.equal(await evaluate("document.querySelector('[data-menu-card=yama-bin]').getAttribute('data-preview-locked')"), "true");
     await evaluate("document.querySelector('[data-menu-card=sato-bin]').click();");
     await evaluate("document.querySelector('[data-menu-card=new]').click();");
     const before = await evaluate("document.getElementById('courierRunner').getAttribute('transform')");
@@ -739,7 +739,7 @@ try {
       if (locked) {
         await clickVisible("#S1 #jissenButton");
         await menuCard("courier");
-        assert.equal(await evaluate(`document.querySelector('[data-menu-card="${locked}"]').getAttribute('aria-disabled')`), "true");
+        assert.equal(await evaluate(`document.querySelector('[data-menu-card="${locked}"]').getAttribute('data-preview-locked')`), "true");
         await evaluate(`NindaApp.closeMenuModal(false);NinjaGameManager.start('${locked}',{variant:'lantern'});`);
         assert.equal(await evaluate("TrainingManager.isActive()"), false);
       }
@@ -890,7 +890,7 @@ try {
     assert.equal(await evaluate("document.querySelector('.library-courses')===null"), true);
     assert.equal(await evaluate("/KPM|タイムアタック|スコア/.test(document.getElementById('learningMount').textContent)"), false);
     await evaluate("SaveManager.update(s=>{s.dan='chunin';});NindaApp.openJissenMenu();");
-    assert.equal(await evaluate("document.querySelector('[data-menu-card=literature]').getAttribute('aria-disabled')"), "true");
+    assert.equal(await evaluate("document.querySelector('[data-menu-card=literature]').getAttribute('data-preview-locked')"), "true");
     await evaluate("document.querySelector('[data-menu-card=literature]').click();");
     assert.equal(await evaluate("document.getElementById('menuOverlay').hidden"), false);
     await evaluate("SaveManager.update(s=>{s.dan='jonin';});NindaApp.openJissenMenu();document.querySelector('[data-menu-card=literature]').click();");
@@ -1018,7 +1018,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.17.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.18.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {
@@ -1093,6 +1093,97 @@ try {
     assert.equal((bytes.toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length, 1);
     await evaluate("NindaApp.showScreen('S5');");
   });
+
+  await test("preview loop, pause, jump, focus, keyboard and cleanup never write progress", async () => {
+    await send("Emulation.setEmulatedMedia", { features: [{name:"prefers-reduced-motion",value:"no-preference"}] });
+    await send("Emulation.setDeviceMetricsOverride", {width:1024,height:600,deviceScaleFactor:1,mobile:false});
+    await fresh("kyu3");
+    await evaluate("NindaApp.showScreen('S1')");
+    const before = await evaluate("JSON.stringify(SaveManager.ensure())");
+    const baseline = await evaluate("__timers.size");
+    await clickVisible("#gameSamples");
+    assert.equal(await evaluate("document.querySelectorAll('.gp-card[data-preview-locked=true]').length"), 20);
+    await screenshot("preview-cards.png");
+    assert.doesNotMatch(await evaluate("document.querySelector('.gp-list').innerText"), /特上忍|影の道|KPM|WPM|打.分|びょう|スコア/);
+    await clickVisible("[data-menu-card=kanji-jin]");
+    assert.equal(await evaluate("__timers.size"), baseline + 1);
+    assert.equal(await evaluate("__advance(3300);document.querySelector('.gp').dataset.frame"), "1");
+    assert.ok(await evaluate("document.querySelector('.gp-keys b').textContent.length > 0"));
+    await screenshot("preview-typing.png");
+    assert.ok(await evaluate("document.querySelector('.gp-kana b').textContent.length > 0"));
+    await clickVisible(".gp-play");
+    assert.equal(await evaluate("__advance(3000);document.querySelector('.gp').dataset.frame"), "1");
+    await clickVisible(".gp [data-frame='2']");
+    assert.match(await evaluate("document.querySelector('.gp-kana').textContent"), /たおした/);
+    await clickVisible(".gp-play");
+    assert.equal(await evaluate("__advance(1200);document.querySelector('.gp').dataset.frame"), "0");
+    assert.equal(await evaluate("__key('Escape');document.activeElement.dataset.menuCard"), "kanji-jin");
+    assert.equal(await evaluate("__timers.size"), baseline);
+    assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())"), before);
+    await clickVisible("[data-menu-card=kanji-jin]");
+    await clickVisible("[data-practice]");
+    await clickVisible("[data-menu-card=keiko-10]");
+    assert.ok(await evaluate("KanjiBattleManager.isRunning() && document.getElementById('kb-remaining').hidden"));
+    await evaluate("TrainingManager.stop(true);NindaApp.showScreen('S1')");
+    await clickVisible("#gameSamples");
+    await clickVisible("[data-menu-card=courier]");
+    await clickVisible("[data-next]");
+    assert.ok(await evaluate("document.querySelector('#menuModalTitle').textContent.includes('3きゅう')"));
+    assert.equal(await evaluate("__timers.size"), baseline);
+    await evaluate("NindaApp.closeMenuModal(true)");
+  });
+
+  await test("preview reduced motion, teacher, nested locks and viewport bounds", async () => {
+    await fresh("kyu1");
+    await evaluate("SaveManager.update(s=>{s.dan='genin'});NindaApp.showScreen('S1');NindaApp.openBanzukeCourseMenu()");
+    const baseline = await evaluate("__timers.size");
+    await clickVisible("[data-menu-card=michi-chunin]");
+    assert.equal(await evaluate("document.querySelector('.gp').dataset.scene"), "shippu");
+    assert.equal(await evaluate("TrainingManager.isActive()"), false);
+    await evaluate("document.body.dataset.reduceMotion='true'");
+    assert.equal(await evaluate("__timers.size"), baseline);
+    await clickVisible(".gp-play");
+    assert.equal(await evaluate("__advance(6600);document.querySelector('.gp').dataset.frame"), "1");
+    await clickVisible("[data-next]");
+    assert.ok(await evaluate("document.querySelector('[data-menu-card=word-jissen]')!==null"));
+    await clickVisible("[data-menu-card=courier]");
+    await clickVisible("[data-menu-card=yama-bin]");
+    assert.equal(await evaluate("document.querySelector('.gp').dataset.scene"), "courier");
+    await evaluate("NindaApp.closeMenuModal(true);SaveManager.setSetting('teacherMode',true);NindaApp.showScreen('S1');document.body.dataset.reduceMotion='false'");
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    const before = await evaluate("JSON.stringify(SaveManager.ensure())");
+    await clickVisible("#gameSamples");
+    for (const [width,height] of [[1366,768],[1024,600],[759,600],[390,844],[320,600]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width,height,deviceScaleFactor:1,mobile:false });
+      for (const theme of ["light","night"]) {
+        await evaluate(`Object.assign(document.body.dataset,{theme:'${theme}',textSize:'large',lineSpacing:'wide'})`);
+        const issues = await evaluate(`(() => {
+          const errors = [];
+          for(const card of document.querySelectorAll('.gp-card')) {
+            card.click();
+            const d = document.querySelector('dialog.gp');
+            const rect = d.getBoundingClientRect();
+            const rows = Array.from(d.children, e => e.getBoundingClientRect());
+            if (rows.some((r,i) => i && r.top < rows[i-1].bottom - 1)) errors.push("overlap");
+            if (card.closest('.menu-dialog').scrollWidth > card.closest('.menu-dialog').clientWidth + 1) errors.push("menu");
+            if(rect.left < 0 || rect.right > innerWidth + 1 || rect.bottom > innerHeight + 1 ||
+              d.scrollWidth > d.clientWidth + 1 || card.scrollWidth > card.clientWidth + 1 ||
+              document.documentElement.scrollWidth > innerWidth + 1 ||
+              (innerWidth >= 759 && d.scrollHeight > d.clientHeight + 1)) errors.push([card.dataset.menuCard, d.scrollWidth,d.clientWidth,d.scrollHeight,d.clientHeight,document.documentElement.scrollWidth]);
+            if(d.querySelector('.gp-play').textContent !== 'つぎのコマ' || __timers.size !== ${baseline}) errors.push('motion');
+            d.querySelector('[data-close]').click();
+          }
+          return errors;
+        })()`);
+        assert.deepEqual(issues, [], JSON.stringify({width,theme,issues:issues.slice(0,2)}));
+      }
+    }
+    assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())"), before);
+    await send("Emulation.setEmulatedMedia", { features: [] });
+    await send("Emulation.setDeviceMetricsOverride", { width:1366,height:768,deviceScaleFactor:1,mobile:false });
+    await evaluate("NindaApp.closeMenuModal(true);SaveManager.setSetting('teacherMode',false);NindaApp.applyTheme()");
+  });
+
 
   await test("license and poster stay one A4 page", async () => {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

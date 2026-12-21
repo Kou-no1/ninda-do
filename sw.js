@@ -1,10 +1,10 @@
 // Change the release when any shipped resource changes. An entire release installs or none does.
-const RELEASE = "1.17.0";
+const RELEASE = "1.18.0";
 const scope = new URL(self.registration.scope);
 const prefix = "ninda-do:shell:" + encodeURIComponent(scope.pathname) + ":";
 const cacheName = prefix + RELEASE;
 const assets = [
-  "index.html", "poster.html", "style.css", "dojo-design.css", "kanji-battle.css", "favicon.svg", "manifest.webmanifest",
+  "index.html", "poster.html", "style.css", "dojo-design.css", "kanji-battle.css", "game-preview.css", "data/game-preview-data.js", "js/game-preview-manager.js", "favicon.svg", "manifest.webmanifest",
   "icons/ninda-192.png", "icons/ninda-512.png", "icons/ninda-180.png",
   ...["finger", "romaji", "jutsu", "nickname", "curriculum", "rank", "learning", "game", "garden", "kanji-battle", "literature"]
     .map(name => "data/" + name + "-data.js"),

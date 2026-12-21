@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="dojo-design.css" media="screen">
   <link rel="stylesheet" href="kanji-battle.css">
+  <link rel="stylesheet" href="game-preview.css">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -90,6 +91,7 @@
             <button id="trainingButton" aria-label="しゅぎょう"></button>
             <button id="examButton" aria-label="ためし"></button>
             <button id="jissenButton" aria-label="じっせんのま" hidden></button>
+            <button id="gameSamples" aria-haspopup="dialog">ゲームの見本</button>
             <button id="frontierButton" hidden></button>
           </div>
         </aside>
@@ -213,6 +215,8 @@
   <script src="js/kanji-battle-view.js"></script>
   <script src="js/kanji-battle-manager.js"></script>
   <script src="js/garden-renderer.js"></script>
+  <script src="data/game-preview-data.js"></script>
+  <script src="js/game-preview-manager.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
