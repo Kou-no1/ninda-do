@@ -9,6 +9,21 @@ const SaveManager = globalThis.SaveManager = (function () {
   let memoryOnly = false;
   let storageWarning = "";
   let loadFailed = false;
+  // ensure() が一時記録を作った後も、復元するまで元の文字列を保持。
+  let damaged = null;
+  function protectOriginal() {
+    if (damaged === null) return true;
+    try {
+      const key = STORAGE_KEY + ".broken";
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, damaged);
+      damaged = null;
+      return true;
+    } catch {
+      memoryOnly = true;
+      storageWarning = "まえの記録をのこしました。今の記録はとじる前にバックアップしてね。";
+      return false;
+    }
+  }
 
   function now() {
     return Date.now();
@@ -113,14 +128,15 @@ const SaveManager = globalThis.SaveManager = (function () {
   }
 
   function load() {
+    const raw = storageGet(STORAGE_KEY);
     try {
-      const raw = storageGet(STORAGE_KEY);
-      if (!raw) return null;
+      if (raw == null) return null;
       const data = normalize(JSON.parse(raw));
       loadFailed = false;
       return data;
     } catch (error) {
       storageWarning = "記録をよめません。バックアップからもどすか、あいことばをつかってね。";
+      if (!memoryOnly) damaged = raw;
       loadFailed = true;
       console.warn("SaveManager.load failed", error);
       return null;
@@ -209,7 +225,19 @@ const SaveManager = globalThis.SaveManager = (function () {
     const current = load();
     if (isTeacherMode(current) && !(options && options.allowTeacherWrite)) return current;
     if (isTeacherMode(current)) next = Object.assign({}, current, { settings: next.settings });
-    if (options && options.restore) memoryOnly = false;
+    if (options?.restore) {
+      // 読み出せなかった端末でも、確認せずに書き戻さない。
+      if (memoryOnly && damaged === null) {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw !== null) {
+            try { normalize(JSON.parse(raw)); } catch { damaged = raw; }
+          }
+          memoryOnly = false;
+        } catch { memoryOnly = true; }
+      }
+      if (damaged !== null && protectOriginal()) memoryOnly = false;
+    } else if (damaged !== null) memoryOnly = true;
     storageSet(STORAGE_KEY, JSON.stringify(normalize(next)));
     return next;
   }
@@ -687,6 +715,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     reset,
     setSyncAdapter,
     flush, exportBackup, parseBackup, restoreBackup, stageUnlocked, updateCourierBest, updateLanternBest, saveCourierReplay, equipOutfit, day: todayJst,
+    hasBrokenSave: () => damaged !== null,
     storageStatus: () => ({ persistent: !memoryOnly, warning: storageWarning })
   };
 })();

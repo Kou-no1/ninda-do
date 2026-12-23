@@ -1408,6 +1408,16 @@ try {
   });
 
 
+  await test("broken save cancellation never writes the original key", async () => {
+    await evaluate("localStorage.setItem('nindaDoSaveV1','{')");
+    await send("Page.reload"); await delay(150); await ready();
+    assert.ok(await evaluate(`(()=>{window.confirm=()=>false;
+      document.querySelector('#nameForm button[type=submit]').click();
+      return !document.querySelector('#brokenSave').hidden && NindaApp.currentScreen()==='S0' &&
+        localStorage.nindaDoSaveV1==='{' && !localStorage.getItem('nindaDoSaveV1.broken')})()`));
+    await evaluate("delete window.confirm;SaveManager.create('しのび','kyu10');localStorage.removeItem('nindaDoSaveV1.broken')");
+    await send("Page.reload"); await delay(150); await ready();
+  });
   await test("license and poster stay one A4 page", async () => {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await evaluate("NindaApp.showScreen('S5');");

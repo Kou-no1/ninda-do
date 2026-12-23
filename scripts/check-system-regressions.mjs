@@ -654,4 +654,31 @@ test("literature integrity rejects unaudited activation, broken references and s
   }
 });
 
+
+test("破損・版違いを新規開始とファイル復元の前に退避。容量不足なら原本を保持", () => {
+  for (const raw of ['{"v":','{"v":2}']) for (const restore of [true,false]) for (const fail of [true,false]) {
+    const {context:c,values}=fixture(), s=c.SaveManager, key=s.STORAGE_KEY;
+    s.create("もと","kyu10");
+    const backup=s.exportBackup();
+    values.set(key,raw);
+    const write=c.localStorage.setItem;
+    c.localStorage.setItem=(k,v)=>{
+      if(k===key+".broken" && fail) throw Error("quota");
+      if(k===key) assert.equal(values.get(key+".broken"),raw);
+      write(k,v);
+    };
+    assert.equal(s.load(),null);
+    if (!restore) s.ensure();
+    if (restore) s.restoreBackup(backup); else s.create("あたらしい","kyu10");
+    s.setSetting("se",false);
+    assert.equal(s.load().name,restore?"もと":"あたらしい");
+    assert.equal(s.storageStatus().persistent,!fail);
+    assert.equal(values.get(fail?key:key+".broken"),raw);
+  }
+  const {context:c,values}=fixture(), s=c.SaveManager;
+  values.set(s.STORAGE_KEY+".broken","first");
+  values.set(s.STORAGE_KEY,"{");
+  s.create("あたらしい","kyu10");
+  assert.equal(values.get(s.STORAGE_KEY+".broken"),"first");
+});
 console.log(`OK system regressions: ${tests} tests`);

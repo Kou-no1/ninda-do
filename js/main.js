@@ -122,6 +122,10 @@ const NindaApp = globalThis.NindaApp = (function () {
       byId("continueButton").hidden = false;
     }
     showScreen(SaveManager.load() ? "S1" : "S0");
+    if (SaveManager.hasBrokenSave()) {
+      byId("brokenSave").hidden = false;
+      byId("nameForm").querySelector("button[type=submit]").textContent = "あたらしくはじめる";
+    }
   }
 
   function wireHeroMovie() {
@@ -208,6 +212,22 @@ const NindaApp = globalThis.NindaApp = (function () {
 
   function wireEntry() {
     const form = byId("nameForm");
+    const picker = byId("recoverFile");
+    byId("recoverSave").onclick = () => picker.click();
+    picker.onchange = async () => {
+      const file = picker.files[0];
+      picker.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const backup = SaveManager.parseBackup(text);
+        if (currentScreen !== "S0" || !confirm(backup.name+" の記録にもどす？")) return;
+        SaveManager.restoreBackup(text);
+        byId("brokenSave").hidden = true;
+        byId("continueButton").hidden = false;
+        showScreen("S1");
+      } catch { alert(UI_TEXT.backup.error); }
+    };
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       startNew("nyumon1");
@@ -217,6 +237,9 @@ const NindaApp = globalThis.NindaApp = (function () {
   }
 
   function startNew(stageId) {
+    SaveManager.load();
+    if (SaveManager.hasBrokenSave() && !confirm("まえの記録をのこして、あたらしくはじめる？")) return;
+    byId("brokenSave").hidden = true;
     const name = byId("ninjaName").value || "しのびまる";
     SaveManager.create(name, stageId);
     applyTheme();
