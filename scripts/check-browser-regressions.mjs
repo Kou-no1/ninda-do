@@ -92,6 +92,8 @@ try {
     const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     fs.writeFileSync(path.join(output, name), Buffer.from(shot.data, "base64"));
   }
+  // Queue the barrier on the same renderer timer queue as nextItem, even on a busy host.
+  const afterItem = () => evaluate("new Promise(done=>setTimeout(()=>done(true),TrainingManager.itemTransitionMs+1))");
   async function keys(text) { await evaluate(`for (const key of ${JSON.stringify(text)}) __key(key);`); }
   async function clickVisible(selector) {
     assert.ok(await evaluate(`(() => {
@@ -161,7 +163,7 @@ try {
       for (let i = 0; i < 40 && await evaluate("TrainingManager.isActive()"); i += 1) {
         const prompt = await evaluate("document.getElementById('promptKana').textContent");
         assert.match(prompt, /^[fj\s]+$/);
-        await keys(prompt.replace(/\s/g, "")); await delay(140);
+        await keys(prompt.replace(/\s/g, "")); await afterItem();
       }
       assert.equal(await evaluate("document.getElementById('resultOverlay').hidden"), false);
       await noSpeed("#resultModalMount");
@@ -265,13 +267,13 @@ try {
   await test("only one next-item transition, guide follows, miss does not advance", async () => {
     await fresh();
     await evaluate(`NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu9',title:'連打テスト',items:['a','s','d','f'].map(text=>({text,kind:'in'})),guideLevel:3,mode:'training'});__key('a');__key('x');__key('y');`);
-    await delay(180);
+    await afterItem();
     assert.equal(await evaluate("document.getElementById('promptKana').textContent"), "s");
     assert.equal(await evaluate("document.querySelector('#guideMount .key.next').textContent.toLowerCase()"), "s");
     await keys("xx");
     assert.equal(await evaluate("document.getElementById('promptKana').textContent"), "s");
     assert.ok(await evaluate("!!document.querySelector('#guideMount .hand-guide svg')"));
-    await keys("s"); await delay(180);
+    await keys("s"); await afterItem();
     assert.equal(await evaluate("document.getElementById('promptKana').textContent"), "d");
     assert.equal(await evaluate("document.querySelector('#guideMount .key.next').textContent.toLowerCase()"), "d");
     await screenshot("guide-1366.png");
@@ -300,7 +302,7 @@ try {
   await test("timed pools refill, deadline ends play, modal blocks background input", async () => {
     await fresh();
     await evaluate(`NindaApp.showScreen('S2');window.__timedPool=[{text:'as',kind:'in'}];TrainingManager.startRunner({screen:'S2',stageId:'jissen',items:__timedPool,guideLevel:1,mode:'jissen',seconds:60,onComplete:(summary,state)=>window.__result={summary,words:state.completedItems}});`);
-    await keys("as"); await delay(180);
+    await keys("as"); await afterItem();
     assert.equal(await evaluate("TrainingManager.isActive()"), true);
     assert.equal(await evaluate("document.getElementById('promptKana').textContent"), "as");
     assert.equal(await evaluate("__timedPool.length"), 1);
@@ -317,7 +319,7 @@ try {
   await test("grade result has no speed DOM, Tab cycles and Esc returns home", async () => {
     await fresh();
     await evaluate(`NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu9',items:[{text:'a',kind:'in'}],guideLevel:3,mode:'training'});__key('a');`);
-    await delay(180);
+    await afterItem();
     assert.equal(await evaluate("!!document.querySelector('#resultModalMount .result-speed')"), false);
     assert.equal(await evaluate("/KPM/.test(document.getElementById('examStats').textContent+document.getElementById('trainingStats').textContent)"), false);
     await evaluate("document.querySelector('[data-modal-action=home]').focus();");
@@ -347,7 +349,7 @@ try {
     let hits = 0;
     for (let i = 0; i < 40 && await evaluate("TrainingManager.isActive()"); i += 1) {
       const text = await evaluate("document.getElementById('examPromptKana').textContent");
-      hits += text.length; await keys(text); await delay(140);
+      hits += text.length; await keys(text); await afterItem();
     }
     assert.equal(hits, 40); assert.equal(await evaluate("SaveManager.ensure().totals.correct"), 40);
     assert.equal(await evaluate("SaveManager.ensure().clearedStages.includes('kyu9')"), true);
@@ -359,8 +361,8 @@ try {
     await evaluate(`SaveManager.update(s=>{s.dan='genin';});SaveManager.markPracticed('genin'); DAN_WORDS.words=['あ']; DAN_SENTENCES.sentences=['あ。'];const exam=RANK_DATA.dans.find(x=>x.id==='chunin').exam;exam.kata.items=1;exam.jissen.seconds=60;exam.jissen.kpm=0;exam.shingan.items=1;ExamManager.startDanExam('chunin');__key('a');`);
     await waitForState("document.getElementById('examPhase').textContent.includes('実戦')");
     assert.ok(await evaluate("document.getElementById('examPhase').textContent.includes('実戦')"));
-    await keys("a."); await delay(180); await evaluate("__advance(60000)"); await waitForState("document.getElementById('examPhase').textContent.includes('心眼')");
-    await keys("zzzzzza."); await delay(180);
+    await keys("a."); await afterItem(); await evaluate("__advance(60000)"); await waitForState("document.getElementById('examPhase').textContent.includes('心眼')");
+    await keys("zzzzzza."); await afterItem();
     assert.equal(await evaluate("SaveManager.ensure().dan"), "genin");
     assert.equal(await evaluate("SaveManager.ensure().totals.correct"), 5);
     await evaluate("document.querySelector('[data-modal-action=again]').click();");
@@ -372,7 +374,7 @@ try {
   await test("teacher grade exam passes without altering any progress", async () => {
     await fresh("kyu5");
     await evaluate(`SaveManager.markPracticed('kyu5');SaveManager.setSetting('teacherMode',true);window.__before=JSON.stringify(SaveManager.ensure());KYU5_WORDS.words=['あ'];ExamManager.start('kyu5');`);
-    for (let i = 0; i < 12; i += 1) { await keys("a"); await evaluate("new Promise(done=>setTimeout(()=>done(true),TrainingManager.itemTransitionMs+1))"); }
+    for (let i = 0; i < 12; i += 1) { await keys("a"); await afterItem(); }
     assert.equal(await evaluate("document.getElementById('resultModalTitle').textContent"), "合格！");
     assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())===__before"), true);
     assert.equal(await evaluate("!!document.querySelector('#resultModalMount .result-speed')"), false);
@@ -451,7 +453,7 @@ try {
       target.kata.items=1;target.jissen.seconds=60;target.jissen.kpm=0;target.shingan.items=1;
       ExamManager.startDanExam('chunin');__key('a');`);
     await waitForState("document.getElementById('examPhase').textContent.includes('実戦')");
-    await keys("a."); await delay(180); await evaluate("__advance(60000)");
+    await keys("a."); await afterItem(); await evaluate("__advance(60000)");
     await waitForState("document.getElementById('examPhase').textContent.includes('心眼')");
     await keys("a."); await waitForState("!document.getElementById('resultOverlay').hidden");
     assert.equal(await evaluate("SaveManager.ensure().dan"), "chunin");
@@ -515,7 +517,7 @@ try {
     assert.equal(await evaluate("document.getElementById('S2').hidden"), false);
     assert.equal(await evaluate("/KPM|スコア/.test(document.getElementById('trainingStats').textContent)"), false);
     const prompt = await evaluate("document.querySelector('#promptKana .prompt-progress').textContent.replace(/\\s/g,'')");
-    await keys(prompt); await delay(180);
+    await keys(prompt); await afterItem();
     await evaluate("TrainingManager.checkpoint(true);TrainingManager.checkpoint(true);");
     assert.equal(await evaluate("SaveManager.ensure().unitStats[" + JSON.stringify(prompt[0]) + "].attempts"), prompt.split(prompt[0]).length - 1);
   });
@@ -534,7 +536,7 @@ try {
     assert.equal(await evaluate("SaveManager.ensure().learning.lessonPack"), null);
     assert.equal(await evaluate("document.activeElement.id"), "lessonCancel");
     await evaluate("document.getElementById('lessonAccept').click();document.getElementById('lessonStart').click();");
-    await keys("hana"); await delay(180); await keys("neko"); await delay(180);
+    await keys("hana"); await afterItem(); await keys("neko"); await afterItem();
     assert.equal(await evaluate("SaveManager.ensure().learning.completedLessons.length"), 1);
     assert.deepEqual(await evaluate("SaveManager.ensure().clearedStages"), []);
     assert.deepEqual(await evaluate("SaveManager.ensure().practicedStages"), []);
@@ -558,7 +560,7 @@ try {
     await keys(wrong + wrong); await evaluate("__advance(20000)");
     assert.equal(await evaluate("document.querySelector('#promptKana .prompt-progress').textContent.replace(/\\s/g,'')"), prompt);
     assert.ok(await evaluate("document.getElementById('courierStatus').textContent.includes('まっています')"));
-    await keys(correctKeys); await delay(180);
+    await keys(correctKeys); await afterItem();
     assert.ok(await evaluate("document.getElementById('courierDelivered').textContent.endsWith('1')"));
     await screenshot("courier-night-1024.png");
     await evaluate("__advance(60000)");
@@ -573,7 +575,7 @@ try {
     const position = await evaluate("document.getElementById('courierRunner').getAttribute('transform')");
     await evaluate("__advance(1000)");
     assert.equal(await evaluate("document.getElementById('courierRunner').getAttribute('transform')"), position);
-    await keys(await evaluate("InputEngine.preferredRomaji(document.querySelector('#promptKana .prompt-progress').textContent.replace(/\\s/g,''))")); await delay(180);
+    await keys(await evaluate("InputEngine.preferredRomaji(document.querySelector('#promptKana .prompt-progress').textContent.replace(/\\s/g,''))")); await afterItem();
     await evaluate("__advance(90000)");
     assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())===__teacherBefore"), true);
     await evaluate("TrainingManager.stop(false);SaveManager.setSetting('reduceMotion',false);NindaApp.applyTheme();");
@@ -596,7 +598,7 @@ try {
       routes.add(await evaluate("document.getElementById('courierMount').dataset.route"));
       await evaluate("__advance(800)");
       await keys(await evaluate("InputEngine.preferredRomaji(document.querySelector('#promptKana .prompt-progress').textContent.replace(/\\s/g,''))"));
-      await delay(170);
+      await afterItem();
     }
     assert.deepEqual([...routes].sort(), ["bamboo", "bridge", "garden", "roof"]);
     assert.equal(await evaluate("document.getElementById('courierMount').dataset.shortcut"), "true");
@@ -627,7 +629,7 @@ try {
 
   const lanternText = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).innerText.trim()`);
   const courierWord = () => evaluate("InputEngine.preferredRomaji(document.querySelector('#promptKana .prompt-progress').textContent.replace(/\\s/g,''))");
-  const deliverWord = async () => { await keys(await courierWord()); await delay(170); };
+  const deliverWord = async () => { await keys(await courierWord()); await afterItem(); };
   const menuCard = id => clickVisible(`#menuModalMount [data-menu-card="${id}"]`);
   async function openLantern(course) {
     await clickVisible("#S1 #jissenButton");
@@ -672,7 +674,7 @@ try {
     assert.equal(await typed(), prefix);
     assert.equal(await courierWord(), second);
     await checkHud(1, 0, 30);
-    await keys(second.slice(-1)); await delay(170);
+    await keys(second.slice(-1)); await afterItem();
     await checkHud(2, 0, 30);
     assert.equal(await charge(), half, "A dirty delivery must preserve the previous clean word");
 
@@ -687,7 +689,7 @@ try {
     await checkHud(2, 0, 1);
     // Cross the original deadline during the transition, before another prompt can appear.
     await evaluate(`__key(${JSON.stringify(third.slice(-1))});__clock+=1;`);
-    await delay(170);
+    await afterItem();
     await evaluate("__advance(1000)");
     await checkHud(3, 1, 3);
     for (const [count, lights, seconds] of [[4,1,3], [5,2,7], [6,2,7], [7,3,11], [8,3,11], [9,3,11]]) {
@@ -946,7 +948,7 @@ try {
     const current = await evaluate("document.querySelector('#promptKana .current').textContent");
     await keys("q"); assert.equal(await evaluate("document.querySelector('#promptKana .current').textContent"), current);
     const input = await evaluate("InputEngine.preferredRomaji(LiteratureManager.buildItems('neko')[0].text)");
-    await keys(input); await delay(180);
+    await keys(input); await afterItem();
     assert.equal(await evaluate("document.getElementById('resultOverlay').hidden"), false);
     assert.equal(await evaluate("document.querySelector('.result-speed')===null"), true);
     assert.equal(await evaluate("document.querySelector('.result-coach')===null"), true);
@@ -971,7 +973,7 @@ try {
     await evaluate("SaveManager.update(s=>{s.dan='jonin';});LiteratureManager.startTimed('modern','neko');");
     assert.ok(await evaluate("document.getElementById('trainingStats').textContent.includes('残り:90秒')"));
     const input = await evaluate("InputEngine.preferredRomaji(LiteratureManager.buildItems('neko')[0].text)");
-    await keys(input); await delay(180);
+    await keys(input); await afterItem();
     assert.equal(await evaluate("TrainingManager.isActive()"), true);
     await evaluate("__advance(89900);"); assert.equal(await evaluate("document.getElementById('resultOverlay').hidden"), true);
     await evaluate("__advance(100);");
@@ -980,7 +982,7 @@ try {
     assert.equal(await evaluate("/Tier|スコア/.test(document.querySelector('.result-speed').textContent)"), false);
     assert.equal(await evaluate("SaveManager.ensure().learning.books.neko===undefined"), true);
     await evaluate("TrainingManager.stop(false);SaveManager.setSetting('teacherMode',true);window.__literatureBefore=JSON.stringify(SaveManager.ensure());LiteratureManager.startWork('furuike');");
-    await keys(await evaluate("InputEngine.preferredRomaji(LiteratureManager.buildItems('furuike')[0].text)")); await delay(180);
+    await keys(await evaluate("InputEngine.preferredRomaji(LiteratureManager.buildItems('furuike')[0].text)")); await afterItem();
     assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())===__literatureBefore"), true);
     assert.ok(await evaluate("document.getElementById('resultModalMount').textContent.includes('記録はのこりません')"));
     await evaluate("LiteratureManager.startTimed('classic');__key('q');__advance(120000);");
@@ -999,7 +1001,7 @@ try {
     for (let index = 0; index < 5; index += 1) {
       assert.equal(await evaluate("document.querySelector('#promptKana .prompt-progress').textContent"), await evaluate(`__poem.passages[${index}].kana`));
       assert.ok(await evaluate(`document.getElementById('progressMount').textContent.includes('${index + 1} / 5')`));
-      await keys(await evaluate(`InputEngine.preferredRomaji(__poem.passages[${index}].kana)`)); await delay(180);
+      await keys(await evaluate(`InputEngine.preferredRomaji(__poem.passages[${index}].kana)`)); await afterItem();
     }
     assert.equal(await evaluate("document.getElementById('resultOverlay').hidden"), false);
     assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())===__poemBefore"), true);
@@ -1021,7 +1023,7 @@ try {
         const item = await evaluate(`LiteratureManager.buildItems(${JSON.stringify(id)})[${index}]`);
         assert.equal(await evaluate("document.querySelector('#promptKana .prompt-progress').textContent"), item.text);
         assert.equal(await evaluate("document.getElementById('promptFurigana').textContent"), item.source);
-        await keys(await evaluate(`InputEngine.preferredRomaji(${JSON.stringify(item.text)})`)); await delay(180);
+        await keys(await evaluate(`InputEngine.preferredRomaji(${JSON.stringify(item.text)})`)); await afterItem();
       }
       assert.equal(await evaluate("document.getElementById('resultOverlay').hidden"), false);
       assert.equal(await evaluate(`SaveManager.ensure().learning.books[${JSON.stringify(id)}].accuracy`), 1);
@@ -1066,7 +1068,7 @@ try {
     await evaluate("SaveManager.setSetting('teacherMode',false);SaveManager.setSetting('textSize','normal');SaveManager.setSetting('lineSpacing','normal');NindaApp.applyTheme();NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu9',items:[{text:'asdf',kind:'in'}],guideLevel:3,mode:'training'});");
     assert.equal(await evaluate("document.querySelector('#S2').classList.contains('literature-mode')"), false);
     assert.equal(await evaluate("/KPM|スコア|残り/.test(document.getElementById('trainingStats').textContent)"), false);
-    await keys("asdf"); await delay(180);
+    await keys("asdf"); await afterItem();
     assert.equal(await evaluate("document.querySelector('.result-speed')===null"), true);
     await evaluate("TrainingManager.stop(false);");
   });
@@ -1431,13 +1433,28 @@ try {
 
 
   await test("broken save cancellation never writes the original key", async () => {
+    await fresh();
+    const backup = await evaluate("SaveManager.exportBackup()");
     await evaluate("localStorage.setItem('nindaDoSaveV1','{')");
     await send("Page.reload"); await delay(150); await ready();
     assert.ok(await evaluate(`(()=>{window.confirm=()=>false;
       document.querySelector('#nameForm button[type=submit]').click();
       return !document.querySelector('#brokenSave').hidden && NindaApp.currentScreen()==='S0' &&
         localStorage.nindaDoSaveV1==='{' && !localStorage.getItem('nindaDoSaveV1.broken')})()`));
-    await evaluate("delete window.confirm;SaveManager.create('しのび','kyu10');localStorage.removeItem('nindaDoSaveV1.broken')");
+    assert.ok(await evaluate("brokenSave.matches('[role=alert]') && brokenSave.getClientRects().length && brokenSave.innerText.includes('記録はのこしてあります')"));
+    for (const accept of [false,true]) {
+      await evaluate(`(async()=>{
+        window.confirm=()=>${accept};
+        const dt=new DataTransfer();
+        dt.items.add(new File([${JSON.stringify(backup)}],"record.json",{type:"application/json"}));
+        recoverFile.files=dt.files;
+        await recoverFile.onchange();
+      })()`);
+      assert.ok(await evaluate(accept
+        ? "NindaApp.currentScreen()==='S1' && localStorage['nindaDoSaveV1.broken']==='{' && SaveManager.load().name==='てすと'"
+        : "NindaApp.currentScreen()==='S0' && localStorage.nindaDoSaveV1==='{' && !localStorage.getItem('nindaDoSaveV1.broken')"));
+    }
+    await evaluate("delete window.confirm;localStorage.removeItem('nindaDoSaveV1.broken')");
     await send("Page.reload"); await delay(150); await ready();
   });
   await test("legend and pace: keyboard, teacher demo, wardrobe and diploma", async () => {
@@ -1446,7 +1463,16 @@ try {
     await evaluate(`SaveManager.setSetting("teacherMode",true); NindaApp.showScreen("S1");
       window.__legendBefore=localStorage.nindaDoSaveV1;KanjiBattleManager.open()`);
     await waitForState("document.activeElement.dataset.menuCard==='keiko'");
-    assert.ok(await evaluate("document.querySelector('[data-menu-card=sumi-kozo]').getBoundingClientRect().bottom<=600"));
+    assert.ok(await evaluate(`(()=>{
+      const cards=[...document.querySelectorAll(".menu-card:has(.kb-portrait)")];
+      const top=cards[0].getBoundingClientRect().top;
+      const first=cards.filter(c=>Math.abs(c.getBoundingClientRect().top-top)<1);
+      return first.every(c=>{
+        const r=c.getBoundingClientRect();
+        return r.height>0 && r.top>=0 && r.bottom<=innerHeight &&
+          c.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-2));
+      });
+    })()`));
     await evaluate("document.querySelector('.kb-pace input').focus()");
     await send("Input.dispatchKeyEvent",{type:"keyDown",key:"ArrowRight",code:"ArrowRight",windowsVirtualKeyCode:39});
     await send("Input.dispatchKeyEvent",{type:"keyUp",key:"ArrowRight",code:"ArrowRight",windowsVirtualKeyCode:39});

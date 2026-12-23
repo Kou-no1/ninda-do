@@ -292,9 +292,33 @@ test("救済は現在のかなで判定し、ダメージを半減しない", ()
   }
 });
 
+test("入力エンジンの現在単位が「ん」のときだけ救済を除外", () => {
+  for (const mode of ["battle","keiko"]) for (const onN of [true,false]) {
+    const b=fight("sumi-kozo",mode), q=item("判子","はんこ");
+    ask(b,q);
+    const input=context.InputEngine.start(q.reading,{});
+    input.onEvent(ev=>E.onKey(b,{...ev,wordDone:input.isDone()}));
+    for (const key of onN ? "haqqnnko" : "hannqqko") input.handleKey(key);
+    assert.ok(input.isDone());
+    assert.equal(b.question.misses,2);
+    assert.equal(b.question.assisted,!onN);
+    assert.equal(E.completeQuestion(b).read,onN);
+  }
+});
+
+test("全対戦語で攻撃間隔の上限切り捨てなし", () => {
+  for(const enemy of DATA.opponents()){
+    const slow=DATA.paced(enemy,"slow").enemy;
+    for(const q of W.poolForGrades(enemy.grades)){
+      const expected=Math.round((enemy.attack.baseMs+enemy.attack.perKeyMs*q.keys)*1.8);
+      assert.equal(E.attackIntervalMs(slow,q.keys),expected);
+    }
+  }
+});
+
 test("ゆったり 固定乱数で各200戦、36打/分・正打90%・既知70%・思考2秒", () => {
   const rates=[];
-  for (const [index,enemy] of DATA.enemies.entries()) {
+  for (const [index,enemy] of DATA.opponents().entries()) {
     const rng=W.mulberry32(20261223+index), pool=W.poolForGrades(enemy.grades);
     const options=DATA.paced(enemy,"slow");
     let wins=0;

@@ -516,6 +516,9 @@ test("実戦・けいこで救済した語は未完でも復習。桜印・制�
     assert.equal(progress.read,9);
     assert.ok(!progress.complete && !b.readIds.includes(id));
     assert.ok(finish ? b.weak[id] : b.pending.includes(id));
+    const history=W.historyOf(b,new Date(2030,0,1));
+    assert.ok(history.due.has(id));
+    assert.ok(W.pickQuestions(W.poolForGrades([grade]),b.weak,20,{history,rng:W.mulberry32(88)}).some(q=>q.id===id));
   }
 });
 
@@ -523,6 +526,7 @@ test("ゆったりは全9戦で300秒・間隔1.8倍・攻撃力1・勝利のみ
   const w=world(), c=w.context, d=c.KANJI_BATTLE_DATA, s=c.SaveManager;
   const original=JSON.stringify(d);
   s.update(x=>{
+    x.battle.best[d.special.id]=1;
     x.battle.book=d.enemies.map(e=>e.id);
     x.battle.wins=Object.fromEntries(d.enemies.map(e=>[e.id,{count:10}]));
   });
@@ -539,7 +543,7 @@ test("ゆったりは全9戦で300秒・間隔1.8倍・攻撃力1・勝利のみ
     assert.match(w.result(),/ゆったり/);
     assert.doesNotMatch(w.result(),/新記録/);
     assert.equal(w.save().battle.wins[enemy.id].count,enemy===d.special?1:11);
-    assert.deepEqual(plain(w.save().battle.best),{});
+    assert.deepEqual(plain(w.save().battle.best),{[d.special.id]:1});
   }
   assert.equal(JSON.stringify(d),original);
   c.KanjiBattleManager.begin("keiko");
