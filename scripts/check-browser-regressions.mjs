@@ -39,6 +39,7 @@ try {
     const message = JSON.parse(event.data);
     if (message.id) {
       const call = pending.get(message.id); pending.delete(message.id);
+      if (!call) return;
       clearTimeout(call.timeout);
       if (message.error) call.reject(new Error(JSON.stringify(message.error))); else call.resolve(message.result);
     } else {
@@ -49,6 +50,13 @@ try {
   const send = (method, params = {}) => new Promise((resolve, reject) => {
     const id = ++sequence;
     const timeout = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, method === "Page.printToPDF" ? 60000 : 30000);
+    // Chromium may exit cleanly before the close acknowledgement reaches the page socket.
+    if (method === "Browser.close") browser.once("exit", (code,signal) => {
+      if (!pending.delete(id)) return;
+      clearTimeout(timeout);
+      if (code === 0) resolve();
+      else reject(new Error("Browser exited unexpectedly: "+(signal || code)));
+    });
     pending.set(id, { resolve, reject, timeout }); ws.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async (expression) => {
@@ -437,9 +445,15 @@ try {
 
   await test("complete three-part exam grants dan and result achievements once", async () => {
     await fresh("kyu1");
-    await evaluate(`SaveManager.update(s=>{s.dan='genin';});SaveManager.markPracticed('genin');ExamManager.startDanExam('chunin');__key('a');`);
-    await delay(1100); await keys("a."); await delay(180); await evaluate("__advance(60000)"); await delay(950);
-    await keys("a."); await delay(180);
+    await evaluate(`SaveManager.update(s=>{s.dan='genin';});SaveManager.markPracticed('genin');
+      DAN_WORDS.words=['あ']; DAN_SENTENCES.sentences=['あ。'];
+      const target=RANK_DATA.dans.find(x=>x.id==='chunin').exam;
+      target.kata.items=1;target.jissen.seconds=60;target.jissen.kpm=0;target.shingan.items=1;
+      ExamManager.startDanExam('chunin');__key('a');`);
+    await waitForState("document.getElementById('examPhase').textContent.includes('実戦')");
+    await keys("a."); await delay(180); await evaluate("__advance(60000)");
+    await waitForState("document.getElementById('examPhase').textContent.includes('心眼')");
+    await keys("a."); await waitForState("!document.getElementById('resultOverlay').hidden");
     assert.equal(await evaluate("SaveManager.ensure().dan"), "chunin");
     assert.equal(await evaluate("SaveManager.ensure().totals.correct"), 5);
     assert.equal(await evaluate("SaveManager.ensure().totals.words"), 3);
@@ -818,7 +832,7 @@ try {
   await test("coach result links directly to an introduced mini drill without speed DOM", async () => {
     await fresh("kyu4");
     await evaluate("NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu4',items:[{text:'さんぽ',kind:'word'}],guideLevel:1,mode:'training'});");
-    await keys("sa"); await keys("aa"); await keys("npo"); await delay(180);
+    await keys("sa"); await keys("aa"); await keys("npo"); await waitForState("!!document.querySelector('.result-coach')");
     assert.ok(await evaluate("document.querySelector('.result-coach').textContent.includes('んのあと')"));
     assert.equal(await evaluate("document.querySelector('.result-speed')===null"), true);
     assert.equal(await evaluate("document.querySelector('.result-challenge')===null"), true);
@@ -831,7 +845,7 @@ try {
   await test("teacher coaching follows the current key pair, not a larger historical confusion", async () => {
     await fresh("kyu9");
     await evaluate("SaveManager.update(s=>{s.confusions['a>s']=100;});SaveManager.setSetting('teacherMode',true);window.__pairBefore=JSON.stringify(SaveManager.ensure());NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu9',items:[{text:'fj',kind:'in'}],guideLevel:3,mode:'training'});");
-    await keys("jj"); await keys("fj"); await delay(180);
+    await keys("jj"); await keys("fj"); await waitForState("!!document.querySelector('.result-coach')");
     assert.ok(await evaluate("document.querySelector('.result-coach').textContent.includes('fとj')"));
     await evaluate("document.querySelector('[data-modal-action=coach]').click();");
     assert.ok(await evaluate("/^[fj]+$/.test(document.querySelector('#promptKana .prompt-progress').textContent)"));
@@ -1027,7 +1041,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.24.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.25.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {
