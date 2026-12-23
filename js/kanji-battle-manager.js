@@ -243,7 +243,7 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
       const battle = save.battle;
       const q = thisRun.battle.question;
       const unfinished = q && thisRun.shown.length > summary.results.length &&
-        (summary.unfinished || q.hintUsed || q.attacked) ? q.id : null;
+        (summary.unfinished || q.assisted || q.hintUsed || q.attacked) ? q.id : null;
       Object.assign(battle, KanjiBattleWords.remember(battle, thisRun.shown, summary.results, unfinished));
       battle.weak = KanjiBattleWords.recordResults(battle.weak, summary.results.map((entry) => ({ id: entry.id, read: entry.read })), thisRun.date);
       if (thisRun.mode === "battle" && summary.outcome !== "aborted" && (summary.results.length || summary.outcome === "won")) {   // 途中でやめたときは、最高スコアも図鑑も動かさない

@@ -79,7 +79,7 @@ const KanjiBattleEngine = globalThis.KanjiBattleEngine = (function () {
       keys,
       attackEnabled,
       intervalMs: attackEnabled ? attackIntervalMs(battle.enemy, keys) : 0,
-      elapsedMs: 0, attacked: false, revealed: false, hintOpen: false, hintUsed: false,
+      elapsedMs: 0, attacked: false, revealed: false, hintOpen: false, hintUsed: false, assisted: false,
       misses: 0, missUnit: -1, missRun: 0, rescueMs: 0,
       holdN: false, holdMs: 0, notice: "", noticeMs: 0
     };
@@ -109,7 +109,10 @@ const KanjiBattleEngine = globalThis.KanjiBattleEngine = (function () {
     q.misses += 1;
     if (event.unitIndex === q.missUnit) q.missRun += 1;
     else { q.missUnit = event.unitIndex; q.missRun = 1; }
-    if (q.missRun >= battle.config.rescue.missesOnSameUnit) q.rescueMs = battle.config.rescue.showMs;
+    if (q.missRun >= battle.config.rescue.missesOnSameUnit) {
+      q.rescueMs = battle.config.rescue.showMs;
+      if (q.rescueMs > 0 && !q.hintOpen && !q.revealed && event.kana !== "ん") q.assisted = true;
+    }
     // 「ん」の打ちかたのミスは、ゲージを進めず、短い案内を出す(読めているのに打ちかたでやられないように)。
     if (event.kana === "ん") {
       q.notice = battle.config.text.nNotice;
@@ -174,7 +177,7 @@ const KanjiBattleEngine = globalThis.KanjiBattleEngine = (function () {
     const q = battle.question;
     if (!q || battle.phase !== "typing" || battle.outcome) return { events: [], damage: 0, defeated: false, read: false };
     const events = [];
-    const read = !q.hintUsed && !q.attacked;
+    const read = !q.hintUsed && !q.attacked && !q.assisted;
     const enemy = battle.enemy;
     const gaugeRemaining = q.attackEnabled ? (q.attacked ? 0 : clamp01(1 - q.elapsedMs / q.intervalMs)) : 1;
     const damage = battle.mode === "keiko" ? 1
@@ -184,7 +187,7 @@ const KanjiBattleEngine = globalThis.KanjiBattleEngine = (function () {
     battle.score += damage;
     battle.damageTotal += damage;
     battle.words += 1;
-    battle.results.push({ id: q.id, word: q.word, reading: q.reading, read, damage, hintUsed: q.hintUsed, attacked: q.attacked, misses: q.misses });
+    battle.results.push({ id: q.id, word: q.word, reading: q.reading, read, damage, assisted:q.assisted, hintUsed: q.hintUsed, attacked: q.attacked, misses: q.misses });
     events.push({ type: "wordHit", enemyId: enemy.id, questionId: q.id, damage, defeated });
     // 連撃: 一度もミス・被弾なしで読めた語がつづくほど増える。ヒントだけの語は、そのまま(増やさず、切らない)。
     if (q.attacked || q.misses > 0) battle.combo = 0;

@@ -277,4 +277,18 @@ test("ビューに渡す props: 約束した形(キー名)と値の範囲がそ�
   const empty = E.buildViewProps(fight(), {}); assert.equal(empty.battleState, "ready"); assert.equal(empty.prompt.currentKanji, ""); assert.equal(empty.clock.hidden, false, "実戦では時計も自分のHPも出したまま");
 });
 
+
+test("救済は現在のかなで判定し、ダメージを半減しない", () => {
+  for (const [kana,misses,assisted] of [["に",1,false],["に",2,true],["ん",2,false]]) {
+    const battle=fight(), it=item("例","にん");
+    ask(battle,it);
+    for(let i=0;i<misses;i++) missKey(battle,kana==="ん"?1:0,kana);
+    const gaugeRemaining=1-battle.question.elapsedMs/battle.question.intervalMs;
+    type(battle,it);
+    const done=E.completeQuestion(battle);
+    assert.equal(done.read,!assisted);
+    assert.equal(battle.results[0].assisted,assisted);
+    assert.equal(done.damage,E.damageFor({units:2,gaugeRemaining,combo:0,hintUsed:false},DATA.damage));
+  }
+});
 console.log(`OK kanji battle engine: ${tests} tests`);

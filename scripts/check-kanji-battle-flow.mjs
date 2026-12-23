@@ -499,4 +499,23 @@ test("八葉・虹印・漢字神は対象の全IDだけで解放", () => {
   assert.ok(w.save().nicknames.includes("kanji-god"));
   m.begin("battle",{enemyId:d.special.id}); assert.ok(m.isRunning());
 });
+
+test("実戦・けいこで救済した語は未完でも復習。桜印・制覇に加算しない", () => {
+  for (const mode of ["keiko","battle"]) for (const finish of [true,false]) {
+    const w=world(), c=w.context, W=c.KanjiBattleWords;
+    c.KanjiBattleManager.begin(mode,{enemyId:"sumi-kozo",grades:[10]});
+    const {id,grade}=questionOf(w);
+    const ids=W.poolForGrades([grade]).map(q=>q.id).filter(k=>k!==id);
+    c.SaveManager.update(x=>{x.battle.readIds=ids.slice(0,9);});
+    w.press("q"); w.press("q");
+    assert.ok(props(w).guide.rescue);
+    if(finish){typeWord(w);nextWord(w);}
+    c.TrainingManager.stop(true);
+    const b=w.save().battle, progress=W.progressForGrades(W.historyOf(b),[grade]);
+    assert.equal(progress.flowers,0);
+    assert.equal(progress.read,9);
+    assert.ok(!progress.complete && !b.readIds.includes(id));
+    assert.ok(finish ? b.weak[id] : b.pending.includes(id));
+  }
+});
 console.log(`OK kanji battle flow: ${tests} tests`);
