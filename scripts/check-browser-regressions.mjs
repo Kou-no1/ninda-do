@@ -71,6 +71,14 @@ try {
     const runtimeErrors = errors.slice(-5).map(e => e.exception?.description || e.text);
     throw new Error(`Page readiness timeout waiting for ${name}: ${JSON.stringify({ ...state, probeError, runtimeErrors })}`);
   }
+  async function waitForState(expression) {
+    const deadline = Date.now()+5000;
+    do {
+      if (await evaluate(expression)) return;
+      await delay(30);
+    } while (Date.now()<deadline);
+    assert.fail("UI state not reached: "+expression);
+  }
   async function test(name, fn) { if (testFilter && !testFilter.test(name)) return; await fn(); count += 1; console.log(`OK ${name}`); }
   async function screenshot(name) {
     const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
@@ -341,9 +349,9 @@ try {
   await test("dan retry restarts kata, logs actual stats, aborted transition cannot restart", async () => {
     await fresh("kyu1");
     await evaluate(`SaveManager.update(s=>{s.dan='genin';});SaveManager.markPracticed('genin'); DAN_WORDS.words=['あ']; DAN_SENTENCES.sentences=['あ。'];const exam=RANK_DATA.dans.find(x=>x.id==='chunin').exam;exam.kata.items=1;exam.jissen.seconds=60;exam.jissen.kpm=0;exam.shingan.items=1;ExamManager.startDanExam('chunin');__key('a');`);
-    await delay(1100);
+    await waitForState("document.getElementById('examPhase').textContent.includes('実戦')");
     assert.ok(await evaluate("document.getElementById('examPhase').textContent.includes('実戦')"));
-    await keys("a."); await delay(180); await evaluate("__advance(60000)"); await delay(950);
+    await keys("a."); await delay(180); await evaluate("__advance(60000)"); await waitForState("document.getElementById('examPhase').textContent.includes('心眼')");
     await keys("zzzzzza."); await delay(180);
     assert.equal(await evaluate("SaveManager.ensure().dan"), "genin");
     assert.equal(await evaluate("SaveManager.ensure().totals.correct"), 5);
@@ -915,7 +923,7 @@ try {
   await test("untimed literature finishes the included excerpt, records books, and preserves kana judgement", async () => {
     await fresh("kyu1");
     await evaluate("SaveManager.update(s=>{s.dan='jonin';});LiteratureManager.open('modern');LiteratureManager.chooseWork('neko');");
-    await delay(30);
+    await waitForState("document.activeElement.dataset.menuCard==='literature-read'");
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     assert.equal(await evaluate("TrainingManager.isActive()"), true);
@@ -1417,6 +1425,25 @@ try {
         localStorage.nindaDoSaveV1==='{' && !localStorage.getItem('nindaDoSaveV1.broken')})()`));
     await evaluate("delete window.confirm;SaveManager.create('しのび','kyu10');localStorage.removeItem('nindaDoSaveV1.broken')");
     await send("Page.reload"); await delay(150); await ready();
+  });
+  await test("legend and pace: keyboard, teacher demo, wardrobe and diploma", async () => {
+    await fresh("kyu1");
+    await send("Emulation.setDeviceMetricsOverride",{width:1024,height:600,deviceScaleFactor:1,mobile:false});
+    await evaluate(`SaveManager.setSetting("teacherMode",true); NindaApp.showScreen("S1");
+      window.__legendBefore=localStorage.nindaDoSaveV1;KanjiBattleManager.open()`);
+    await waitForState("document.activeElement.dataset.menuCard==='keiko'");
+    assert.ok(await evaluate("document.querySelector('[data-menu-card=sumi-kozo]').getBoundingClientRect().bottom<=600"));
+    await evaluate("document.querySelector('.kb-pace input').focus()");
+    await send("Input.dispatchKeyEvent",{type:"keyDown",key:"ArrowRight",code:"ArrowRight",windowsVirtualKeyCode:39});
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:"ArrowRight",code:"ArrowRight",windowsVirtualKeyCode:39});
+    assert.ok(await evaluate("document.querySelector('.kb-pace input:checked').value==='slow'"));
+    await evaluate("document.querySelector('[data-menu-card=niji-hoo]').click()");
+    assert.ok(await evaluate("battleMount.innerText.includes('5:00') && !!battleMount.querySelector('svg')"));
+    await evaluate("TrainingManager.stop(true);KanjiBattleManager.open();document.querySelector('[data-menu-card=kanji-certificate]').click()");
+    assert.ok(await evaluate("menuOverlay.hidden && !!document.querySelector('#printKanjiLicense')"));
+    await evaluate("KanjiBattleManager.open();document.querySelector('[data-menu-card=hachiyo]').click();document.querySelector('[data-hachiyo]').click()");
+    assert.ok(await evaluate("!!document.querySelector('.wardrobe-preview [data-head=head-hachiyo]') && localStorage.nindaDoSaveV1===__legendBefore"));
+    await fresh();
   });
   await test("license and poster stay one A4 page", async () => {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

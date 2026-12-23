@@ -566,7 +566,14 @@ const NindaApp = globalThis.NindaApp = (function () {
           ${options.back ? `<button type="button" class="menu-back" data-menu-back>${escapeHtml(options.back.label)}</button>` : ""}
         </div>
       </div>
+      ${options.pace ? `<fieldset class="kb-pace"><legend>まあい</legend>
+        <label><input type="radio" name="battlePace" value="normal" ${options.pace === "normal" ? "checked" : ""}>ふつう</label>
+        <label><input type="radio" name="battlePace" value="slow" ${options.pace === "slow" ? "checked" : ""}>ゆったり</label>
+        <small>ゆったりは、てきの こうげきが おそいよ。</small></fieldset>` : ""}
       <div class="menu-card-list${options.gallery ? " gp-list" : ""}">${cardsHtml}</div>${options.footerHtml || ""}`;
+    if (options.pace) mount.querySelector(".kb-pace").onchange = event => {
+      SaveManager.setSetting("battlePace",event.target.value);
+    };
     menuState = { overlay, mount, previousFocus, actionMap, back: options.back || null };
     overlay.hidden = false;
     overlay.onclick = (event) => {
@@ -617,6 +624,7 @@ const NindaApp = globalThis.NindaApp = (function () {
         closeMenuModal(true);
         return;
       }
+      if (event.target.matches?.("input[name=battlePace]") && event.key.startsWith("Arrow")) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         moveMenuFocus(event.key === "ArrowDown" ? 1 : -1);

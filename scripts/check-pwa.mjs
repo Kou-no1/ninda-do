@@ -12,7 +12,7 @@ export async function checkPwa({root, send, evaluate, delay}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     res.setHeader("Cache-Control", "no-store");
-    if (serverOffline) { offlineRequests++; res.writeHead(503).end(); return; }
+    if (serverOffline) { offlineRequests++; console.log("offline request",req.url,req.headers["service-worker"]); res.writeHead(503).end(); return; }
     if (url.pathname === "/outside") { res.writeHead(200, {"Content-Type":"text/html"}).end("<title>outside</title>"); return; }
     if (!url.pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
     const file = url.pathname.slice(prefix.length) || "index.html";
@@ -101,6 +101,9 @@ export async function checkPwa({root, send, evaluate, delay}) {
     assert.ok(await evaluate("document.querySelectorAll('.poster-key').length >= 26"));
     await visit(base+"index.html");
     assert.equal(await evaluate("SaveManager.ensure().totals.correct"), total);
+    await evaluate("SaveManager.update(s=>{s.dan='genin'});SaveManager.setSetting('battlePace','slow');KanjiBattleManager.begin('battle',{enemyId:'sumi-kozo'})");
+    await until("battleMount.innerText.includes('5:00')");
+    await evaluate("TrainingManager.stop(true)");
     assert.equal(offlineRequests, 0);
   } finally {
     await send("Network.emulateNetworkConditions", {offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});

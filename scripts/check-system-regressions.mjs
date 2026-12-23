@@ -697,4 +697,26 @@ test("を は wo のみ。2級の修行と試しは1000回とも必要数を確�
     assert.ok(words.filter(q=>q.text.includes("ー")).length>=3);
   }
 });
+
+test("まあいは旧版・不正値はふつう。先生は保存せず、バックアップで復元", () => {
+  const {context:c,values}=fixture(), s=c.SaveManager;
+  s.create("しのび","kyu10");
+  for(const value of [undefined,"bad"]) {
+    const old=s.load();old.settings.battlePace=value;
+    values.set(s.STORAGE_KEY,JSON.stringify(old));
+    assert.equal(s.load().settings.battlePace,"normal");
+  }
+  s.setSetting("battlePace","slow");
+  const backup=s.exportBackup();
+  s.setSetting("battlePace","bad");
+  assert.equal(s.load().settings.battlePace,"normal");
+  s.restoreBackup(backup);
+  s.setSetting("teacherMode",true);
+  const before=values.get(s.STORAGE_KEY);
+  s.setSetting("battlePace","normal");
+  assert.equal(s.battlePace(s.load()),"normal");
+  assert.equal(values.get(s.STORAGE_KEY),before);
+  s.setSetting("teacherMode",false);
+  assert.equal(s.battlePace(s.load()),"slow");
+});
 console.log(`OK system regressions: ${tests} tests`);

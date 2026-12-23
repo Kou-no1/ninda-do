@@ -5,6 +5,7 @@ const SaveManager = globalThis.SaveManager = (function () {
   const DAN_ORDER = ["none", "genin", "chunin", "jonin", "tokujonin", "kage"];
   const CODE_ALPHABET = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ";
   const memoryStorage = {};
+  let teacherPace = null;
   let syncAdapter = null;
   let memoryOnly = false;
   let storageWarning = "";
@@ -64,7 +65,7 @@ const SaveManager = globalThis.SaveManager = (function () {
       weakTargets: [],
       best: { shippuScore: 0, kpm: 0, rhythm: "—", combo: 0, banzuke: {}, courier: {}, lanternCourier: {} },
       streak: { last: "", days: 0 },
-      settings: { se: true, voice: true, display: "night", teacherMode: false, kanjiDisplay: true, textSize: "normal", lineSpacing: "normal", fingerSymbols: false, reduceMotion: false },
+      settings: { battlePace: "normal", se: true, voice: true, display: "night", teacherMode: false, kanjiDisplay: true, textSize: "normal", lineSpacing: "normal", fingerSymbols: false, reduceMotion: false },
       eventLog: []
     };
   }
@@ -184,6 +185,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     merged.best.banzuke = Object.fromEntries(Object.entries(merged.best.banzuke).filter(([id, record]) =>
       RANK_DATA.banzuke.courses.some((course) => course.id === id) && record && Number.isFinite(record.score) && record.score >= 0
       && RANK_DATA.banzuke.tierOrder.includes(record.tier) && /^\d{4}-\d{2}-\d{2}$/.test(record.date || "")));
+    merged.settings.battlePace = merged.settings.battlePace === "slow" ? "slow" : "normal";
     merged.settings.display = merged.settings.display === "light" ? "light" : "night";
     ["se", "voice", "teacherMode", "kanjiDisplay", "fingerSymbols", "reduceMotion"].forEach((key) => { merged.settings[key] = typeof merged.settings[key] === "boolean" ? merged.settings[key] : defaultSettings[key]; });
     merged.settings.textSize = merged.settings.textSize === "large" ? "large" : "normal";
@@ -461,9 +463,19 @@ const SaveManager = globalThis.SaveManager = (function () {
     delete memoryStorage[key];
   }
 
+  function battlePace(record) {
+    return (isTeacherMode(record) && teacherPace) || record.settings.battlePace;
+  }
+
   function setSetting(key, value) {
+    if (key === "teacherMode") teacherPace = null;
+    if (key === "battlePace" && isTeacherMode()) {
+      teacherPace = value === "slow" ? "slow" : "normal";
+      return load();
+    }
     return update((saveData) => {
-      if (key === "display") saveData.settings.display = value === "light" ? "light" : "night";
+      if (key === "battlePace") saveData.settings.battlePace = value === "slow" ? "slow" : "normal";
+      else if (key === "display") saveData.settings.display = value === "light" ? "light" : "night";
       else if (key === "textSize") saveData.settings.textSize = value === "large" ? "large" : "normal";
       else if (key === "lineSpacing") saveData.settings.lineSpacing = value === "wide" ? "wide" : "normal";
       else if (key === "teacherMode") saveData.settings.teacherMode = !!value;
@@ -706,7 +718,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     betterRhythm,
     nextStageId,
     sanitizeName,
-    setSetting,
+    setSetting, battlePace,
     setEquippedNickname,
     selectGardenPlant,
     grantNickname,

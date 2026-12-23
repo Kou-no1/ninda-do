@@ -291,4 +291,37 @@ test("救済は現在のかなで判定し、ダメージを半減しない", ()
     assert.equal(done.damage,E.damageFor({units:2,gaugeRemaining,combo:0,hintUsed:false},DATA.damage));
   }
 });
+
+test("ゆったり 固定乱数で各200戦、36打/分・正打90%・既知70%・思考2秒", () => {
+  const rates=[];
+  for (const [index,enemy] of DATA.enemies.entries()) {
+    const rng=W.mulberry32(20261223+index), pool=W.poolForGrades(enemy.grades);
+    const options=DATA.paced(enemy,"slow");
+    let wins=0;
+    for(let trial=0;trial<200;trial++){
+      const battle=E.createBattle(options);
+      let time=0;
+      const limit=options.config.battle.limitSeconds*1000;
+      for(const q of W.pickQuestions(pool,{},40,{rng})){
+        ask(battle,q);
+        E.tick(battle,2000); time+=2000;
+        if(rng()>=.7) E.setHint(battle,true);
+        const session=context.InputEngine.start(q.reading,{});
+        session.onEvent(event=>E.onKey(battle,{...event,wordDone:session.isDone()}));
+        while(!session.isDone() && !battle.outcome && time<limit){
+          const dt=60000/36;
+          time+=dt; E.tick(battle,dt);
+          if(time>=limit || battle.outcome) break;
+          session.handleKey(rng()<.9 ? session.displayRomaji().rest[0] : "q");
+        }
+        if(time>=limit || battle.outcome) break;
+        if(E.completeQuestion(battle).defeated){wins++;break;}
+        time+=120;
+      }
+    }
+    rates.push(wins/200);
+    console.log(enemy.name,wins,"/200");
+  }
+  assert.ok(rates.every(rate=>rate>=.90),JSON.stringify(rates));
+});
 console.log(`OK kanji battle engine: ${tests} tests`);
