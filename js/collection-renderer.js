@@ -185,6 +185,22 @@ const CollectionRenderer = globalThis.CollectionRenderer = (function () {
         <p class="hint">うちこみの記録はもどらないよ。</p>
       </div>
       ${growthRecordsHtml(save)}`;
+    if (SaveManager.isTeacherMode(save) || KANJI_BATTLE_DATA.mastered(save.battle)) {
+      const diploma = `<article class="kb-diploma"><svg width="84" viewBox="-45 -45 90 90" aria-hidden="true">
+        ${Array.from({length:8},(_,i)=>`<path transform="rotate(${45*i})" fill="#bd852a" d="M0 -42Q25 -20 0 0Q-25 -20 0 -42"/>`).join("")}
+        <circle r="10" fill="#a83221"/></svg><h2>漢字神</h2>
+        <h3>${SaveManager.isTeacherMode(save) ? "先生用 見本" : escapeHtml(save.name)} 殿</h3>
+        <p>漢字の陣　全十二級の語を自力で読んだことを認めます。</p>
+        <div>${KANJI_BATTLE_DATA.keiko.grades.map(g=>`<span>${KANJI_BATTLE_DATA.gradeLabel(g)}</span>`).join("")}</div>
+        <p>忍打道　師範之印</p></article>`;
+      mount.insertAdjacentHTML("beforeend",diploma+'<button id="printKanjiLicense">特別免状をいんさつする</button>');
+      document.getElementById("printKanjiLicense").onclick = () => {
+        const print = document.getElementById("printLicense");
+        print.removeAttribute("data-print-mode");
+        print.innerHTML = diploma;
+        try { window.print(); } finally { renderPrintLicense(SaveManager.ensure()); }
+      };
+    }
     renderPrintLicense(save);
     document.getElementById("printLicenseButton").addEventListener("click", () => {
       document.getElementById("printLicense").removeAttribute("data-print-mode");

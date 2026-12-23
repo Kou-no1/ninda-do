@@ -22,6 +22,9 @@ const GAME_DATA = globalThis.GAME_DATA = {
     { id: "belt-wave", slot: "belt", name: "波のおび", desc: "30れんぞく正しくうつ。", condition: { type: "combo", n: 30 } },
     { id: "bag-plain", slot: "bag", name: "はじめの巻物ぶくろ", desc: "はじめの身じたく。", condition: { type: "default" } },
     { id: "bag-wave", slot: "bag", name: "波の巻物ぶくろ", desc: "巻物を10本とどける。", condition: { type: "delivered", n: 10 } },
+    {id:"head-hachiyo",slot:"head",name:"八葉の兜",desc:"漢字の陣で八体を撃破",condition:{type:"all_bosses",n:8}},
+    {id:"belt-hachiyo",slot:"belt",name:"八葉の帯",desc:"漢字の陣で八体を撃破",condition:{type:"all_bosses",n:8}},
+    {id:"bag-hachiyo",slot:"bag",name:"八葉の袋",desc:"漢字の陣で八体を撃破",condition:{type:"all_bosses",n:8}},
     { id: "bag-moon", slot: "bag", name: "月の巻物ぶくろ", desc: "正しく1000回うつ。", condition: { type: "correct", n: 1000 } }
   ],
   courses: [

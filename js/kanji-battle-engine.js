@@ -51,7 +51,7 @@ const KanjiBattleEngine = globalThis.KanjiBattleEngine = (function () {
       const target = config.keikoTarget;
       enemy = { id: target.id, name: target.name, artId: target.artId, maxHp: options.questions || config.keiko.questions, hp: options.questions || config.keiko.questions, attack: null };
     } else {
-      const source = options.enemy || config.enemies.find((item) => item.id === options.enemyId);
+      const source = options.enemy || (config.opponents?.() || config.enemies).find((item) => item.id === options.enemyId);
       if (!source) throw new Error("KanjiBattleEngine: 敵が見つかりません " + options.enemyId);
       enemy = { id: source.id, name: source.name, artId: source.artId, maxHp: source.hp, hp: source.hp, attack: Object.assign({}, source.attack), score: source.score || 0 };
     }

@@ -1,4 +1,4 @@
-const APP_VERSION = "1.23.0";
+const APP_VERSION = "1.24.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -508,7 +508,8 @@ const NindaApp = globalThis.NindaApp = (function () {
     const actionMap = {};
     const cardsHtml = options.cards.map((card) => {
       // Locked portraits never load the full artwork, including in the preview.
-      const portrait = !card.portrait ? "" : card.locked
+      const portrait = !card.portrait ? "" : card.portrait === "niji-hoo" && !card.locked
+        ? `<span class="kb-portrait">${KanjiEnemyArt(card.portrait)}</span>` : card.locked
         ? `<span class="kb-portrait kb-shadow" aria-hidden="true">${KanjiEnemyArt(card.portrait)}</span>`
         : `<span class="kb-portrait" aria-hidden="true"><img alt="" src="assets/enemies/${escapeHtml(card.portrait)}.webp"></span>`;
       // Only known games offer previews. Exam and replay locks remain inert.

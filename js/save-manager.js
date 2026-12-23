@@ -82,7 +82,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     const battle = { v: 1, weak: {}, best: {}, book: [] };
     if (!value || typeof value !== "object" || Array.isArray(value)) return battle;
     const data = typeof KANJI_BATTLE_DATA !== "undefined" ? KANJI_BATTLE_DATA : null;
-    const enemyIds = data ? data.enemies.map((enemy) => enemy.id) : [];
+    const enemyIds = data ? data.opponents().map((enemy) => enemy.id) : [];
     const weakMax = data ? data.srs.weakMax : 200;
     const weak = value.weak && typeof value.weak === "object" && !Array.isArray(value.weak) ? value.weak : {};
     for (const [id, record] of Object.entries(weak)) {
@@ -176,6 +176,13 @@ const SaveManager = globalThis.SaveManager = (function () {
     merged.game = NinjaGameManager.normalizeProgress(save.game);
     merged.garden = normalizeGarden(save.garden);
     merged.battle = normalizeBattle(save.battle);
+    const rules = globalThis.KANJI_BATTLE_DATA;
+    if (rules && !merged.settings.teacherMode) {
+      if (rules.honors(merged.battle).outfit) {
+        for (const slot of ["head","belt","bag"]) addUnique(merged.game.owned, slot+"-hachiyo");
+      }
+      if (rules.mastered(merged.battle)) addUnique(merged.nicknames, "kanji-god");
+    }
     merged.unitStats = Object.fromEntries(Object.entries(save.unitStats || {}).filter(([unit, stat]) =>
       (ROMAJI_TABLE[unit] || FINGER_DATA.keys[unit]) && stat && typeof stat === "object").map(([unit, stat]) =>
       [unit, { attempts: number(stat.attempts), misses: Math.min(number(stat.attempts), number(stat.misses)) }]));

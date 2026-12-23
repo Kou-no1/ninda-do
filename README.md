@@ -164,3 +164,4 @@ node scripts/check-reward-celebration.mjs
 | 1.23.0 | 敵別の撃破回数と撃破印、級別の自力読み・桜印・制覇の記録を追加 | 同時公開 |
 
 配信資産を変更する際は機能追加ならminor、修正ならpatchを上げ、`js/main.js`の`APP_VERSION`と`sw.js`の`RELEASE`をそろえます。新しい実行資産は`sw.js`の一覧にも追加してください。`node scripts/check-system-regressions.mjs`で一覧と版の整合を、`node scripts/check-browser-regressions.mjs "PWA installs"`でオフライン起動と更新を検査できます。
+v1.24.0 復元版　八体撃破で八葉の衣装、各十勝で虹の鳳凰、全級の全語を自力で読んで漢字神と特別免状。

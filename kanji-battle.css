@@ -593,3 +593,10 @@ body[data-theme="light"] #S2.battle-mode #battleMount .enemy > img {
   #menuModalMount .kb-portrait {width:85px;}
   #menuModalMount .menu-card:has(> .kb-portrait) .menu-card-main {width:100%;}
 }
+
+.courier-avatar[data-belt="belt-hachiyo"] .avatar-belt {fill:#aa2834;stroke:#ffce63}
+.courier-avatar[data-bag="bag-hachiyo"] .avatar-bag {fill:#096964;stroke:#ffce63}
+.kb-diploma {background:#fff7df;color:#332514;border:7px double #b88632;text-align:center;padding:4%;margin:1rem auto;overflow-wrap:anywhere}
+.kb-diploma h2 {font: bold 2.2em var(--mincho);color:#822e21}
+.kb-diploma span {display:inline-block;margin:3px;padding:.4em;border:2px solid;color:#98362c}
+@media print {.kb-diploma {box-sizing:border-box;width:100%;height:235mm;display:grid;align-content:space-evenly;margin:0}}

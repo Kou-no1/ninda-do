@@ -109,7 +109,7 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
   function begin(mode, options = {}) {
     const save = SaveManager.ensure();
     if (mode === "battle" && !battleUnlocked(save)) return;
-    const enemy = mode === "battle" ? data().enemies.find((item) => item.id === options.enemyId) : null;
+    const enemy = mode === "battle" ? data().opponents().find((item) => item.id === options.enemyId) : null;
     if (mode === "battle" && (!enemy || !data().enemyGate(enemy,save).unlocked)) return;
     const grades = mode === "keiko" ? (options.grades && options.grades.length ? options.grades : data().keiko.grades) : enemy.grades;
     const pool = KanjiBattleWords.poolForGrades(grades);
@@ -144,7 +144,7 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
         id: "opponents", label: "敵を選ぶ",
         run() {
           TrainingManager.stop(true);
-          open();
+          open(thisRun.focusCard);
         }
       },
       refillItems: () => pick(20),
@@ -321,6 +321,12 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     const before = measure(thisRun.snapshot.battle);
     const now = measure(saved);
     const gains = [];
+    const old = data().honors(thisRun.snapshot.battle), earned = data().honors(saved);
+    if (!old.outfit && earned.outfit) { gains.push("八葉の衣装を手に入れた！"); thisRun.focusCard="hachiyo"; }
+    if (!old.secret && earned.secret) { gains.push("虹の鳳凰があらわれた！"); thisRun.focusCard=data().special.id; }
+    if (!data().mastered(thisRun.snapshot.battle) && data().mastered(saved)) {
+      gains.push("漢字神の免状を手に入れた！"); thisRun.focusCard="kanji-certificate";
+    }
     if (now.read > before.read) gains.push(`新しく読めた！ ＋${now.read-before.read}語`);
     if (now.flowers > before.flowers) gains.push(`桜印 ＋${now.flowers-before.flowers}こ`);
     for (const grade of now.completeGrades) {
@@ -358,7 +364,7 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
   }
 
   // ---- メニュー -------------------------------------------------------------------------------------
-  function open() {
+  function open(focusCard) {
     const save = SaveManager.ensure();
     const teacher = SaveManager.isTeacherMode(save);
     const text = data().text;
@@ -369,20 +375,22 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
       id: "keiko", name: text.keikoName, desc: `10〜1級 ／ ${data().keiko.questions}語 ／ 時間制限なし`, meta: "自力で10語読むと桜印。全部読めたら制覇！",
       progressHtml: `<span class="kb-overall">制覇した級 ${all.completeGrades.length} / ${data().keiko.grades.length}　${blossom(all.flowers)}</span>${readingLabel(all,false)}`,
       run() { openKeiko(); }
-    }].concat(data().enemies.map((enemy) => {
+    }].concat((teacher || data().honors(save.battle).outfit ? data().opponents() : data().enemies).map((enemy) => {
       const {unlocked,label,index} = data().enemyGate(enemy,save);
       const best = save.battle.best[enemy.id];
       const progress = unlocked && KanjiBattleWords.progressForGrades(history,enemy.grades);
       return {
         id: enemy.id, name: "第"+(index+1)+"戦　"+(unlocked ? enemy.name : "？？？"), locked: !unlocked,
         portrait: enemy.artId,
-        desc: unlocked ? enemy.grades.map(gradeLabel).join("〜") : "",
+        desc: enemy === data().special ? "全級" : unlocked ? enemy.grades.map(gradeLabel).join("〜") : "",
         meta: unlocked ? `HP ${enemy.hp}${best ? ` ／ ベスト ${best}` : ""}` : label+"で かいほう",
         progressHtml: unlocked ? winLabel(save.battle,enemy.id) + readingLabel(progress,false) : "",
         run() { begin("battle", { enemyId: enemy.id }); }
       };
     }));
-    NindaApp.openMenuModal({ title: data().label, teacherBadge: teacher, cards, gallery:true,
+    if (teacher || data().honors(save.battle).outfit) cards.push({id:"hachiyo",name:"八葉の衣装",desc:"まとめて着る",run:()=>LearningManager.open("wardrobe")});
+    if (teacher || data().mastered(save.battle)) cards.push({id:"kanji-certificate",name:"漢字神",desc:"特別免状を見る",run:()=>NindaApp.showScreen("S5")});
+    NindaApp.openMenuModal({ title: data().label, focusCard, teacherBadge: teacher, cards, gallery:true,
       back: { label: "もどる", run() { NindaApp.closeMenuModal(true); } },
       footerHtml: `<p class="menu-footer-note">準1級・1級は辞書をもとに選んだ練習用の目安です。${esc(text.credit)}</p>` });
   }

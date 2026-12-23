@@ -356,7 +356,7 @@ try {
   await test("teacher grade exam passes without altering any progress", async () => {
     await fresh("kyu5");
     await evaluate(`SaveManager.markPracticed('kyu5');SaveManager.setSetting('teacherMode',true);window.__before=JSON.stringify(SaveManager.ensure());KYU5_WORDS.words=['あ'];ExamManager.start('kyu5');`);
-    for (let i = 0; i < 12; i += 1) { await keys("a"); await delay(140); }
+    for (let i = 0; i < 12; i += 1) { await keys("a"); await evaluate("new Promise(done=>setTimeout(()=>done(true),TrainingManager.itemTransitionMs+1))"); }
     assert.equal(await evaluate("document.getElementById('resultModalTitle').textContent"), "合格！");
     assert.equal(await evaluate("JSON.stringify(SaveManager.ensure())===__before"), true);
     assert.equal(await evaluate("!!document.querySelector('#resultModalMount .result-speed')"), false);
@@ -1019,7 +1019,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.23.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.24.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {

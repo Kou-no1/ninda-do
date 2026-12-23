@@ -488,4 +488,15 @@ test("けいこだけで級を制覇できる。ヒントは数えず、次の�
   assert.match(w.result(),/kb-conquer/);
 });
 
+test("八葉・虹印・漢字神は対象の全IDだけで解放", () => {
+  const w=world(), {KANJI_BATTLE_DATA:d,SaveManager:s,KanjiBattleManager:m}=w.context;
+  s.update(x=>{x.battle.book=d.enemies.map(e=>e.id); x.battle.wins=Object.fromEntries(d.enemies.map((e,i)=>[e.id,{count:i?10:9}]));});
+  assert.equal(w.save().game.owned.filter(id=>id.endsWith("-hachiyo")).length,3);
+  m.begin("battle",{enemyId:d.special.id}); assert.ok(!m.isRunning());
+  const ids=w.context.KanjiBattleWords.poolForGrades(d.keiko.grades).map(q=>q.id);
+  assert.ok(!d.mastered({readIds:[...ids.slice(1),ids[1],"unknown"]}));
+  s.update(x=>{x.battle.readIds=ids;x.battle.wins[d.enemies[0].id].count++;});
+  assert.ok(w.save().nicknames.includes("kanji-god"));
+  m.begin("battle",{enemyId:d.special.id}); assert.ok(m.isRunning());
+});
 console.log(`OK kanji battle flow: ${tests} tests`);

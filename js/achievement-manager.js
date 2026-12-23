@@ -23,6 +23,7 @@ const AchievementManager = globalThis.AchievementManager = (function () {
     kpm_reach: (cond, save, summary) => summary.mode === "jissen" && summary.elapsedSeconds >= 10 && summary.kpm >= cond.value,
     combo_reach: (cond, save, summary) => summary.maxCombo >= cond.n,
     tier_reach: (cond, save) => tierReach(save, cond.tier),
+    all_readings: (_, save) => !!globalThis.KANJI_BATTLE_DATA?.mastered(save.battle),
     tier_all: (cond, save) => tierAll(save, cond.tier),
     weak_key_master: (cond, save) => weakMaster(save),
     all_scrolls: (cond, save) => JUTSU_DATA.every((jutsu) => save.scrolls.includes(jutsu.id))
