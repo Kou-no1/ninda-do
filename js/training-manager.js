@@ -42,6 +42,18 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     return result;
   }
 
+  function sampleRequired(pool, count, requirements) {
+    if (!requirements) return sample(pool,count);
+    const chosen = [];
+    const remaining = () => pool.filter(text => !chosen.includes(text));
+    for (const {includes,min} of requirements) {
+      const needed = min - chosen.filter(text => text.includes(includes)).length;
+      chosen.push(...sample(remaining().filter(text => text.includes(includes)),needed));
+    }
+    chosen.push(...sample(remaining(),count-chosen.length));
+    return sample(chosen,count);
+  }
+
   function buildTrainingItems(stage, menuIndex) {
     if (menuIndex === "review") return buildReviewItems(stage);
     const ref = refByName(stage.wordsRef);
@@ -55,7 +67,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     const menus = selectedMenu ? [selectedMenu] : stage.training;
     for (const menu of menus) {
       const source = menu.kind === "in" ? ref.in : menu.kind === "sentence" ? ref.sentences : ref.words;
-      sample(source, menu.count).forEach((text) => items.push({ text, kind: menu.kind }));
+      sampleRequired(source, menu.count, menu.require).forEach((text) => items.push({ text, kind: menu.kind }));
     }
     return items;
   }
@@ -925,7 +937,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     finish,
     isActive,
     hasSession: () => !!active,
-    sample,
+    sample, sampleRequired, buildTrainingItems,
     stageById,
     refByName,
     formatPrompt,

@@ -93,8 +93,8 @@ const CURRICULUM_DATA = globalThis.CURRICULUM_DATA = {
       id: "kyu2", label: "2きゅう", type: "kyu", title: "へんげと分身",
       newKeys: ["-", "x"], newKana: ["きゃ", "きゅ", "きょ", "しゃ", "しゅ", "しょ", "ちゃ", "ちゅ", "ちょ", "にゃ", "にゅ", "にょ", "ひゃ", "ひゅ", "ひょ", "みゃ", "みゅ", "みょ", "りゃ", "りゅ", "りょ", "ぎゃ", "ぎゅ", "ぎょ", "じゃ", "じゅ", "じょ", "びゃ", "びゅ", "びょ", "ぴゃ", "ぴゅ", "ぴょ", "っ", "ー"], jutsu: ["henge", "bunshin"],
       wordsRef: "KYU2_WORDS", guideLevelTraining: 1, guideLevelExam: 1,
-      training: [{ kind: "in", label: "いんの修行", count: 20 }, { kind: "word", label: "ことばの修行", count: 10 }],
-      exam: { kind: "word", items: 12, accuracy: 0.95 }
+      training: [{ kind: "in", label: "いんの修行", count: 20, require: [{includes:"x",min:2},{includes:"-",min:2}] }, { kind: "word", label: "ことばの修行", count: 10 }],
+      exam: { kind: "word", items: 12, require: [{includes:"ー",min:3}], accuracy: 0.95 }
     },
     {
       id: "kyu1", label: "1きゅう", type: "kyu", title: "心眼の術",

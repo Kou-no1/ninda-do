@@ -681,4 +681,20 @@ test("破損・版違いを新規開始とファイル復元の前に退避。�
   s.create("あたらしい","kyu10");
   assert.equal(values.get(s.STORAGE_KEY+".broken"),"first");
 });
+
+test("を は wo のみ。2級の修行と試しは1000回とも必要数を確保", () => {
+  const {context:c}=fixture(), input=c.InputEngine.start("を",{});
+  assert.equal(input.handleKey("o"),"miss");
+  assert.equal(input.handleKey("w"),"correct");
+  assert.equal(input.handleKey("o"),"done");
+  const stage=c.TrainingManager.stageById("kyu2");
+  for(let i=0;i<1000;i++){
+    const drills=c.TrainingManager.buildTrainingItems(stage,0);
+    const words=c.ExamManager.buildStageExamItems(stage);
+    assert.equal(drills.length,20);
+    for(const token of ["x","-"]) assert.ok(new Set(drills.filter(q=>q.text.includes(token)).map(q=>q.text)).size>=2);
+    assert.equal(words.length,12);
+    assert.ok(words.filter(q=>q.text.includes("ー")).length>=3);
+  }
+});
 console.log(`OK system regressions: ${tests} tests`);
