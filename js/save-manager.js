@@ -12,11 +12,42 @@ const SaveManager = globalThis.SaveManager = (function () {
   let loadFailed = false;
   // ensure() が一時記録を作った後も、復元するまで元の文字列を保持。
   let damaged = null;
+  function brokenKey(number) {
+    return STORAGE_KEY + ".broken" + (number === 1 ? "" : "." + number);
+  }
+
+  // 本記録がメモリ保存中でも、端末に退避済みの原文を参照する。
+  function brokenNumbers() {
+    if (!isTeacherMode()) return [];
+    const numbers = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        const n = key === brokenKey(1) ? 1 : Number(key?.split(".").pop());
+        if (Number.isSafeInteger(n) && n > 0 && key === brokenKey(n)) numbers.push(n);
+      }
+    } catch { return []; }
+    return numbers.sort((a, b) => a - b);
+  }
+
+  function brokenText(number) {
+    if (!isTeacherMode() || !Number.isSafeInteger(number) || number < 1) return null;
+    try { return localStorage.getItem(brokenKey(number)); }
+    catch { return null; }
+  }
+
   function protectOriginal() {
     if (damaged === null) return true;
     try {
-      const key = STORAGE_KEY + ".broken";
-      if (localStorage.getItem(key) === null) localStorage.setItem(key, damaged);
+      for (let number = 1; ; number++) {
+        const key = brokenKey(number);
+        const previous = localStorage.getItem(key);
+        if (previous === damaged) break;
+        if (previous !== null) continue;
+        localStorage.setItem(key, damaged);
+        if (localStorage.getItem(key) !== damaged) throw new Error("退避を確認できません");
+        break;
+      }
       damaged = null;
       return true;
     } catch {
@@ -727,6 +758,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     reset,
     setSyncAdapter,
     flush, exportBackup, parseBackup, restoreBackup, stageUnlocked, updateCourierBest, updateLanternBest, saveCourierReplay, equipOutfit, day: todayJst,
+    brokenNumbers, brokenText,
     hasBrokenSave: () => damaged !== null,
     storageStatus: () => ({ persistent: !memoryOnly, warning: storageWarning })
   };

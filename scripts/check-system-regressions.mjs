@@ -682,6 +682,33 @@ test("破損・版違いを新規開始とファイル復元の前に退避。�
   assert.equal(values.get(s.STORAGE_KEY+".broken"),"first");
 });
 
+test("連続破損は別々に退避し、重複と退避失敗で原文を失わない", () => {
+  const {context:c,values}=fixture(), s=c.SaveManager, key=s.STORAGE_KEY;
+  s.create("もと","kyu10");
+  const backup=s.exportBackup();
+  for (const raw of ["{","[","["]) {
+    values.set(key,raw);
+    assert.equal(s.load(),null);
+    s.restoreBackup(backup);
+    assert.equal(s.load().name,"もと");
+  }
+  assert.equal(values.get(key+".broken"),"{");
+  assert.equal(values.get(key+".broken.2"),"[");
+  assert.ok(!values.has(key+".broken.3"));
+  values.set(key,"third");
+  assert.equal(s.load(),null);
+  const write=c.localStorage.setItem;
+  c.localStorage.setItem=(k,v)=>{
+    if(k===key+".broken.3") throw Error("quota");
+    write(k,v);
+  };
+  s.restoreBackup(backup);
+  s.setSetting("se",false);
+  assert.equal(s.storageStatus().persistent,false);
+  assert.equal(values.get(key),"third");
+  assert.equal(values.get(key+".broken.2"),"[");
+});
+
 test("を は wo のみ。2級の修行と試しは1000回とも必要数を確保", () => {
   const {context:c}=fixture(), input=c.InputEngine.start("を",{});
   assert.equal(input.handleKey("o"),"miss");

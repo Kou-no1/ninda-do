@@ -1442,19 +1442,42 @@ try {
       return !document.querySelector('#brokenSave').hidden && NindaApp.currentScreen()==='S0' &&
         localStorage.nindaDoSaveV1==='{' && !localStorage.getItem('nindaDoSaveV1.broken')})()`));
     assert.ok(await evaluate("brokenSave.matches('[role=alert]') && brokenSave.getClientRects().length && brokenSave.innerText.includes('記録はのこしてあります')"));
-    for (const accept of [false,true]) {
-      await evaluate(`(async()=>{
-        window.confirm=()=>${accept};
-        const dt=new DataTransfer();
-        dt.items.add(new File([${JSON.stringify(backup)}],"record.json",{type:"application/json"}));
-        recoverFile.files=dt.files;
-        await recoverFile.onchange();
-      })()`);
-      assert.ok(await evaluate(accept
-        ? "NindaApp.currentScreen()==='S1' && localStorage['nindaDoSaveV1.broken']==='{' && SaveManager.load().name==='てすと'"
-        : "NindaApp.currentScreen()==='S0' && localStorage.nindaDoSaveV1==='{' && !localStorage.getItem('nindaDoSaveV1.broken')"));
+    const second = "  壊れた記録\r\n[";
+    for (const original of ["{",second]) {
+      if (original === second) {
+        await evaluate("localStorage.nindaDoSaveV1="+JSON.stringify(second));
+        await send("Page.reload"); await delay(150); await ready();
+      }
+      for (const accept of [false,true]) {
+        await evaluate(`(async()=>{
+          window.confirm=()=>${accept};
+          const dt=new DataTransfer();
+          dt.items.add(new File([${JSON.stringify(backup)}],"record.json",{type:"application/json"}));
+          recoverFile.files=dt.files;
+          await recoverFile.onchange();
+        })()`);
+        assert.equal(await evaluate("NindaApp.currentScreen()"),accept?"S1":"S0");
+        if (!accept) assert.equal(await evaluate("localStorage.nindaDoSaveV1"),original);
+        else assert.equal(await evaluate("SaveManager.load().name"),"てすと");
+        assert.equal(await evaluate("localStorage.getItem('nindaDoSaveV1.broken')"),accept || original===second ? "{" : null);
+        assert.equal(await evaluate("localStorage.getItem('nindaDoSaveV1.broken.2')"),accept && original===second ? second : null);
+      }
     }
-    await evaluate("delete window.confirm;localStorage.removeItem('nindaDoSaveV1.broken')");
+    await evaluate("delete window.confirm;NindaApp.showScreen('S6')");
+    assert.equal(await evaluate("document.querySelectorAll('.backup-tools details button').length"),0);
+    await evaluate("SaveManager.setSetting('teacherMode',true);NindaApp.showScreen('S6')");
+    assert.equal(await evaluate("document.querySelectorAll('.backup-tools details button').length"),2);
+    assert.equal(await evaluate(`(async()=>{
+      const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;
+      let data;
+      try {
+        URL.createObjectURL=blob=>{data=blob;return create.call(URL,blob)};
+        HTMLAnchorElement.prototype.click=()=>{};
+        document.querySelectorAll(".backup-tools details button")[1].click();
+        return await data.text();
+      } finally {URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click}
+    })()`),second);
+    await evaluate("SaveManager.setSetting('teacherMode',false);localStorage.removeItem('nindaDoSaveV1.broken');localStorage.removeItem('nindaDoSaveV1.broken.2')");
     await send("Page.reload"); await delay(150); await ready();
   });
   await test("legend and pace: keyboard, teacher demo, wardrobe and diploma", async () => {
@@ -1481,6 +1504,13 @@ try {
     assert.ok(await evaluate("battleMount.innerText.includes('5:00') && !!battleMount.querySelector('svg')"));
     await evaluate("TrainingManager.stop(true);KanjiBattleManager.open();document.querySelector('[data-menu-card=kanji-certificate]').click()");
     assert.ok(await evaluate("menuOverlay.hidden && !!document.querySelector('#printKanjiLicense')"));
+    assert.ok(await evaluate(`(()=>{
+      const paper=document.querySelector("#S5 .kb-diploma");
+      const center=el=>{const r=el.getBoundingClientRect();return r.left+r.width/2};
+      const rows=[...paper.querySelectorAll(".kb-seals span")].map(el=>el.offsetTop);
+      return Math.abs(center(paper)-center(paper.querySelector("svg")))<1 &&
+        rows.length===12 && new Set(rows).size===2 && rows[6]===rows[11] && rows[5]===rows[0];
+    })()`));
     await evaluate("KanjiBattleManager.open();document.querySelector('[data-menu-card=hachiyo]').click();document.querySelector('[data-hachiyo]').click()");
     assert.ok(await evaluate("!!document.querySelector('.wardrobe-preview [data-head=head-hachiyo]') && localStorage.nindaDoSaveV1===__legendBefore"));
     await fresh();
