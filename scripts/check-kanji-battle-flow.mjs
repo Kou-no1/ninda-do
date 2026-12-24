@@ -488,4 +488,65 @@ test("けいこだけで級を制覇できる。ヒントは数えず、次の�
   assert.match(w.result(),/kb-conquer/);
 });
 
+test("八葉・虹印・漢字神は対象の全IDだけで解放", () => {
+  const w=world(), {KANJI_BATTLE_DATA:d,SaveManager:s,KanjiBattleManager:m}=w.context;
+  s.update(x=>{x.battle.book=d.enemies.map(e=>e.id); x.battle.wins=Object.fromEntries(d.enemies.map((e,i)=>[e.id,{count:i?10:9}]));});
+  assert.equal(w.save().game.owned.filter(id=>id.endsWith("-hachiyo")).length,3);
+  m.begin("battle",{enemyId:d.special.id}); assert.ok(!m.isRunning());
+  const ids=w.context.KanjiBattleWords.poolForGrades(d.keiko.grades).map(q=>q.id);
+  assert.ok(!d.mastered({readIds:[...ids.slice(1),ids[1],"unknown"]}));
+  s.update(x=>{x.battle.readIds=ids;x.battle.wins[d.enemies[0].id].count++;});
+  assert.ok(w.save().nicknames.includes("kanji-god"));
+  m.begin("battle",{enemyId:d.special.id}); assert.ok(m.isRunning());
+});
+
+test("実戦・けいこで救済した語は未完でも復習。桜印・制覇に加算しない", () => {
+  for (const mode of ["keiko","battle"]) for (const finish of [true,false]) {
+    const w=world(), c=w.context, W=c.KanjiBattleWords;
+    c.KanjiBattleManager.begin(mode,{enemyId:"sumi-kozo",grades:[10]});
+    const {id,grade}=questionOf(w);
+    const ids=W.poolForGrades([grade]).map(q=>q.id).filter(k=>k!==id);
+    c.SaveManager.update(x=>{x.battle.readIds=ids.slice(0,9);});
+    w.press("q"); w.press("q");
+    assert.ok(props(w).guide.rescue);
+    if(finish){typeWord(w);nextWord(w);}
+    c.TrainingManager.stop(true);
+    const b=w.save().battle, progress=W.progressForGrades(W.historyOf(b),[grade]);
+    assert.equal(progress.flowers,0);
+    assert.equal(progress.read,9);
+    assert.ok(!progress.complete && !b.readIds.includes(id));
+    assert.ok(finish ? b.weak[id] : b.pending.includes(id));
+    const history=W.historyOf(b,new Date(2030,0,1));
+    assert.ok(history.due.has(id));
+    assert.ok(W.pickQuestions(W.poolForGrades([grade]),b.weak,20,{history,rng:W.mulberry32(88)}).some(q=>q.id===id));
+  }
+});
+
+test("ゆったりは全9戦で300秒・間隔1.8倍・攻撃力1・勝利のみ加算", () => {
+  const w=world(), c=w.context, d=c.KANJI_BATTLE_DATA, s=c.SaveManager;
+  const original=JSON.stringify(d);
+  s.update(x=>{
+    x.battle.best[d.special.id]=1;
+    x.battle.book=d.enemies.map(e=>e.id);
+    x.battle.wins=Object.fromEntries(d.enemies.map(e=>[e.id,{count:10}]));
+  });
+  s.setSetting("battlePace","slow");
+  for(const enemy of d.opponents()){
+    c.KanjiBattleManager.begin("battle",{enemyId:enemy.id});
+    assert.equal(props(w).hud.remainingSeconds,300);
+    const interval=c.KanjiBattleEngine.attackIntervalMs(enemy,questionOf(w).keys);
+    assert.equal(props(w).clock.attackIntervalMs,Math.round(interval*1.8));
+    w.advance(Math.round(interval*1.8)+150);
+    assert.equal(props(w).hud.playerHp,4);
+    for(let i=0;i<50 && props(w).battleState!=="waveClear";i++){ typeWord(w); nextWord(w); }
+    w.advance(2000);
+    assert.match(w.result(),/ゆったり/);
+    assert.doesNotMatch(w.result(),/新記録/);
+    assert.equal(w.save().battle.wins[enemy.id].count,enemy===d.special?1:11);
+    assert.deepEqual(plain(w.save().battle.best),{[d.special.id]:1});
+  }
+  assert.equal(JSON.stringify(d),original);
+  c.KanjiBattleManager.begin("keiko");
+  assert.equal(props(w).hud.remainingSeconds,null);
+});
 console.log(`OK kanji battle flow: ${tests} tests`);

@@ -123,6 +123,14 @@ const KanjiEnemyArt = (() => {
     `)]
   ]);
 
+  const feathers = ["#e85445","#f89732","#ffd651","#58ba84","#399bc7","#6565bc","#b272bd"]
+    .map((color,i)=>`<path transform="rotate(${i*12} 160 120)" fill="${color}" d="M160 120Q67 121 7 41Q130 62 160 120Z"/>`).join("");
+  art.set("niji-hoo",`<svg viewBox="0 0 320 236" aria-hidden="true" stroke="#824124" stroke-width="2">
+    <circle cx="160" cy="112" r="94" fill="#ffdc76" stroke="#fff0ab" stroke-width="6"/>
+    <g transform="translate(0 60) scale(1 .65)">${feathers}<g transform="translate(320 0) scale(-1 1)">${feathers}</g></g>
+    <path fill="#ce4027" d="M122 106Q162 164 165 75L145 39L170 52L190 29L184 62L211 77L182 83Q217 149 160 166Q104 205 208 227Q84 224 133 159Z"/>
+    <path fill="#ffdf6d" d="M160 103Q181 161 137 173L160 131L113 102L151 111Z M181 72L212 77L180 85Z"/>
+    <circle cx="175" cy="68" r="5" fill="#132634" stroke="white"/></svg>`);
   return id => art.get(id);
 })();
 
@@ -474,7 +482,7 @@ const KanjiBattleView = (() => {
       n.actor.innerHTML = KanjiEnemyArt(enemy.artId) || fox;
       artId = enemy.artId;
       // Keep the SVG until the local artwork actually loads. Effects target the parent.
-      if (KanjiEnemyArt(artId)) {
+      if (artId !== "niji-hoo" && KanjiEnemyArt(artId)) {
         const picture = document.createElement("img");
         picture.alt = "";
         picture.draggable = false;

@@ -35,7 +35,7 @@ const ExamManager = globalThis.ExamManager = (function () {
       return items;
     }
     const source = stage.exam.kind === "sentence" ? ref.sentences : ref.words;
-    return TrainingManager.sample(source, stage.exam.items).map((text) => ({ text, kind: stage.exam.kind }));
+    return TrainingManager.sampleRequired(source, stage.exam.items, stage.exam.require).map((text) => ({ text, kind: stage.exam.kind }));
   }
 
   function start(stageId) {
@@ -396,7 +396,7 @@ const ExamManager = globalThis.ExamManager = (function () {
     startDanExam,
     startJissen,
     startBanzukeCourse,
-    buildJissenItems,
+    buildStageExamItems, buildJissenItems,
     buildBanzukeItems,
     banzukeScore,
     banzukeTier,

@@ -17,5 +17,6 @@ const NICKNAME_DATA = globalThis.NICKNAME_DATA = [
   { id: "hidensho", name: "秘伝書の主", cond: { type: "all_scrolls" }, desc: "巻物をすべて集めた" },
   { id: "hyakuren", name: "百連の手", cond: { type: "combo_reach", n: 100 }, desc: "百れんぞく、ひとつもミスをしなかった" },
   { id: "gekko", name: "月光", cond: { type: "tier_reach", tier: "月光" }, desc: "いずれかの道で月光にとどいた" },
-  { id: "godo", name: "五道の覇者", cond: { type: "tier_all", tier: "金" }, desc: "すべての道で金いじょうをとった" }
+  { id: "godo", name: "五道の覇者", cond: { type: "tier_all", tier: "金" }, desc: "すべての道で金いじょうをとった" },
+  {id:"kanji-god", name:"漢字神", cond:{type:"all_readings"}, desc:"漢字の陣で全級の語を自力で読んだ"}
 ];

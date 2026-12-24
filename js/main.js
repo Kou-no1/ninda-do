@@ -1,4 +1,4 @@
-const APP_VERSION = "1.23.0";
+const APP_VERSION = "1.25.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -122,6 +122,10 @@ const NindaApp = globalThis.NindaApp = (function () {
       byId("continueButton").hidden = false;
     }
     showScreen(SaveManager.load() ? "S1" : "S0");
+    if (SaveManager.hasBrokenSave()) {
+      byId("brokenSave").hidden = false;
+      byId("nameForm").querySelector("button[type=submit]").textContent = "あたらしくはじめる";
+    }
   }
 
   function wireHeroMovie() {
@@ -208,6 +212,22 @@ const NindaApp = globalThis.NindaApp = (function () {
 
   function wireEntry() {
     const form = byId("nameForm");
+    const picker = byId("recoverFile");
+    byId("recoverSave").onclick = () => picker.click();
+    picker.onchange = async () => {
+      const file = picker.files[0];
+      picker.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const backup = SaveManager.parseBackup(text);
+        if (currentScreen !== "S0" || !confirm(backup.name+" の記録にもどす？")) return;
+        SaveManager.restoreBackup(text);
+        byId("brokenSave").hidden = true;
+        byId("continueButton").hidden = false;
+        showScreen("S1");
+      } catch { alert(UI_TEXT.backup.error); }
+    };
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       startNew("nyumon1");
@@ -217,6 +237,9 @@ const NindaApp = globalThis.NindaApp = (function () {
   }
 
   function startNew(stageId) {
+    SaveManager.load();
+    if (SaveManager.hasBrokenSave() && !confirm("まえの記録をのこして、あたらしくはじめる？")) return;
+    byId("brokenSave").hidden = true;
     const name = byId("ninjaName").value || "しのびまる";
     SaveManager.create(name, stageId);
     applyTheme();
@@ -508,7 +531,8 @@ const NindaApp = globalThis.NindaApp = (function () {
     const actionMap = {};
     const cardsHtml = options.cards.map((card) => {
       // Locked portraits never load the full artwork, including in the preview.
-      const portrait = !card.portrait ? "" : card.locked
+      const portrait = !card.portrait ? "" : card.portrait === "niji-hoo" && !card.locked
+        ? `<span class="kb-portrait">${KanjiEnemyArt(card.portrait)}</span>` : card.locked
         ? `<span class="kb-portrait kb-shadow" aria-hidden="true">${KanjiEnemyArt(card.portrait)}</span>`
         : `<span class="kb-portrait" aria-hidden="true"><img alt="" src="assets/enemies/${escapeHtml(card.portrait)}.webp"></span>`;
       // Only known games offer previews. Exam and replay locks remain inert.
@@ -542,7 +566,14 @@ const NindaApp = globalThis.NindaApp = (function () {
           ${options.back ? `<button type="button" class="menu-back" data-menu-back>${escapeHtml(options.back.label)}</button>` : ""}
         </div>
       </div>
+      ${options.pace ? `<fieldset class="kb-pace"><legend>まあい</legend>
+        <label><input type="radio" name="battlePace" value="normal" ${options.pace === "normal" ? "checked" : ""}>ふつう</label>
+        <label><input type="radio" name="battlePace" value="slow" ${options.pace === "slow" ? "checked" : ""}>ゆったり</label>
+        <small>ゆったりは、てきの こうげきが おそいよ。</small></fieldset>` : ""}
       <div class="menu-card-list${options.gallery ? " gp-list" : ""}">${cardsHtml}</div>${options.footerHtml || ""}`;
+    if (options.pace) mount.querySelector(".kb-pace").onchange = event => {
+      SaveManager.setSetting("battlePace",event.target.value);
+    };
     menuState = { overlay, mount, previousFocus, actionMap, back: options.back || null };
     overlay.hidden = false;
     overlay.onclick = (event) => {
@@ -593,6 +624,7 @@ const NindaApp = globalThis.NindaApp = (function () {
         closeMenuModal(true);
         return;
       }
+      if (event.target.matches?.("input[name=battlePace]") && event.key.startsWith("Arrow")) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         moveMenuFocus(event.key === "ArrowDown" ? 1 : -1);

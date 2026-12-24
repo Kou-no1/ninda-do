@@ -9,10 +9,19 @@ export async function checkPwa({root, send, evaluate, delay}) {
   const mime = {".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css",
     ".webmanifest":"application/manifest+json; charset=utf-8", ".svg":"image/svg+xml", ".png":"image/png", ".webp":"image/webp", ".webm":"video/webm", ".mp4":"video/mp4"};
   let release, breakInstall = false, refused = 0, serverOffline = false, offlineRequests = 0;
+  const updateChecks = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     res.setHeader("Cache-Control", "no-store");
-    if (serverOffline) { offlineRequests++; res.writeHead(503).end(); return; }
+    if (serverOffline) {
+      // Page-level CDP offline emulation does not always cover the browser's worker updater.
+      // Refuse every request. Only an explicit worker update probe is separate from app traffic.
+      if (req.method === "GET" && req.url === prefix+"sw.js" && req.headers["service-worker"] === "script") {
+        updateChecks.push(req.url);
+      } else offlineRequests++;
+      res.writeHead(503).end();
+      return;
+    }
     if (url.pathname === "/outside") { res.writeHead(200, {"Content-Type":"text/html"}).end("<title>outside</title>"); return; }
     if (!url.pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
     const file = url.pathname.slice(prefix.length) || "index.html";
@@ -101,7 +110,12 @@ export async function checkPwa({root, send, evaluate, delay}) {
     assert.ok(await evaluate("document.querySelectorAll('.poster-key').length >= 26"));
     await visit(base+"index.html");
     assert.equal(await evaluate("SaveManager.ensure().totals.correct"), total);
+    await evaluate("SaveManager.update(s=>{s.dan='genin'});SaveManager.setSetting('battlePace','slow');KanjiBattleManager.begin('battle',{enemyId:'sumi-kozo'})");
+    await until("battleMount.innerText.includes('5:00')");
+    await evaluate("TrainingManager.stop(true)");
     assert.equal(offlineRequests, 0);
+    assert.ok(await evaluate("!!navigator.serviceWorker.controller"));
+    console.log("Offline asset requests:",offlineRequests,"refused worker update checks:",updateChecks.length);
   } finally {
     await send("Network.emulateNetworkConditions", {offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     server.closeAllConnections();

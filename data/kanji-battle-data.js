@@ -7,6 +7,14 @@ const KANJI_BATTLE_DATA = globalThis.KANJI_BATTLE_DATA = {
   unlockDan: "genin",       // 攻撃ゲージあり「実戦バトル」の解放段。けいこは最初から遊べる。
   player: { life: 5 },
   battle: { limitSeconds: 180, questionsPerPick: 40, weakRatio: 1 / 3 },
+  paced(enemy, pace) {
+    if (!enemy || pace !== "slow") return {enemy, config:this, slow:false};
+    const {baseMs,perKeyMs} = enemy.attack;
+    return {
+      enemy:{...enemy, attack:{baseMs:baseMs*1.8, perKeyMs:perKeyMs*1.8, power:1}},
+      config:{...this, battle:{...this.battle, limitSeconds:300}}, slow:true
+    };
+  },
   keiko: { questions: 20, enemyId: "keiko-ningyo", grades: [10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1] },
   // 1語を打ち切った時にまとめて与えるダメージ:
   //   total = round((perUnit×かな数 + (finishBase + finishPerUnit×かな数) × 速さ倍率 × 連撃倍率) × ヒント倍率)
@@ -22,9 +30,28 @@ const KANJI_BATTLE_DATA = globalThis.KANJI_BATTLE_DATA = {
   score: { defeatBonus: true, lifeBonus: 50 },
   gradeLabel(grade) { return (Number.isInteger(grade) ? grade : "準"+Math.floor(grade))+"級"; },
   // The menu, preview and direct start share the same gate. Old book IDs stay valid.
+  special: {id:"niji-hoo", artId:"niji-hoo", name:"虹の鳳凰（ほうおう）", rank:"秘伝", hp:360,
+    grades:[10,9,8,7,6,5,4,3,2.5,2,1.5,1], attack:{baseMs:12500, perKeyMs:1100, power:1}, score:1800},
+  opponents() { return [...this.enemies, this.special]; },
+  honors(battle) {
+    const cleared = this.enemies.filter(e => battle?.book?.includes(e.id));
+    const rainbow = cleared.filter(e => battle.wins?.[e.id]?.count >= 10).length;
+    return {outfit:cleared.length === this.enemies.length, rainbow, secret:rainbow === this.enemies.length};
+  },
+  mastered(battle) {
+    const grades = globalThis.KANJI_YOMI?.grades;
+    if (!grades || !battle?.readIds?.length) return false;
+    const read = new Set(battle.readIds);
+    return this.keiko.grades.every(g => grades[g]?.length && grades[g].every(([id]) => read.has(id)));
+  },
   enemyGate(enemy, save) {
     const index = this.enemies.indexOf(enemy);
     const ranked = RANK_DATA.dans.some(r => r.id === save.dan);
+    if (enemy === this.special) {
+      const {secret,rainbow} = this.honors(save.battle);
+      return {index:this.enemies.length, unlocked:!!save.settings?.teacherMode || (ranked && secret),
+        label:"虹印 "+rainbow+" / 8（各10勝）"};
+    }
     const book = save.battle?.book || [];
     // Old saves may contain out-of-order victories. Keep them and reveal only the continuous path.
     const first = this.enemies.findIndex(e => !book.includes(e.id));

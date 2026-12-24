@@ -1,5 +1,5 @@
 // Change the release when any shipped resource changes. An entire release installs or none does.
-const RELEASE = "1.23.0";
+const RELEASE = "1.25.0";
 const scope = new URL(self.registration.scope);
 const prefix = "ninda-do:shell:" + encodeURIComponent(scope.pathname) + ":";
 const cacheName = prefix + RELEASE;

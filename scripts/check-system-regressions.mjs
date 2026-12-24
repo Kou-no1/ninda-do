@@ -654,4 +654,96 @@ test("literature integrity rejects unaudited activation, broken references and s
   }
 });
 
+
+test("破損・版違いを新規開始とファイル復元の前に退避。容量不足なら原本を保持", () => {
+  for (const raw of ['{"v":','{"v":2}']) for (const restore of [true,false]) for (const fail of [true,false]) {
+    const {context:c,values}=fixture(), s=c.SaveManager, key=s.STORAGE_KEY;
+    s.create("もと","kyu10");
+    const backup=s.exportBackup();
+    values.set(key,raw);
+    const write=c.localStorage.setItem;
+    c.localStorage.setItem=(k,v)=>{
+      if(k===key+".broken" && fail) throw Error("quota");
+      if(k===key) assert.equal(values.get(key+".broken"),raw);
+      write(k,v);
+    };
+    assert.equal(s.load(),null);
+    if (!restore) s.ensure();
+    if (restore) s.restoreBackup(backup); else s.create("あたらしい","kyu10");
+    s.setSetting("se",false);
+    assert.equal(s.load().name,restore?"もと":"あたらしい");
+    assert.equal(s.storageStatus().persistent,!fail);
+    assert.equal(values.get(fail?key:key+".broken"),raw);
+  }
+  const {context:c,values}=fixture(), s=c.SaveManager;
+  values.set(s.STORAGE_KEY+".broken","first");
+  values.set(s.STORAGE_KEY,"{");
+  s.create("あたらしい","kyu10");
+  assert.equal(values.get(s.STORAGE_KEY+".broken"),"first");
+});
+
+test("連続破損は別々に退避し、重複と退避失敗で原文を失わない", () => {
+  const {context:c,values}=fixture(), s=c.SaveManager, key=s.STORAGE_KEY;
+  s.create("もと","kyu10");
+  const backup=s.exportBackup();
+  for (const raw of ["{","[","["]) {
+    values.set(key,raw);
+    assert.equal(s.load(),null);
+    s.restoreBackup(backup);
+    assert.equal(s.load().name,"もと");
+  }
+  assert.equal(values.get(key+".broken"),"{");
+  assert.equal(values.get(key+".broken.2"),"[");
+  assert.ok(!values.has(key+".broken.3"));
+  values.set(key,"third");
+  assert.equal(s.load(),null);
+  const write=c.localStorage.setItem;
+  c.localStorage.setItem=(k,v)=>{
+    if(k===key+".broken.3") throw Error("quota");
+    write(k,v);
+  };
+  s.restoreBackup(backup);
+  s.setSetting("se",false);
+  assert.equal(s.storageStatus().persistent,false);
+  assert.equal(values.get(key),"third");
+  assert.equal(values.get(key+".broken.2"),"[");
+});
+
+test("を は wo のみ。2級の修行と試しは1000回とも必要数を確保", () => {
+  const {context:c}=fixture(), input=c.InputEngine.start("を",{});
+  assert.equal(input.handleKey("o"),"miss");
+  assert.equal(input.handleKey("w"),"correct");
+  assert.equal(input.handleKey("o"),"done");
+  const stage=c.TrainingManager.stageById("kyu2");
+  for(let i=0;i<1000;i++){
+    const drills=c.TrainingManager.buildTrainingItems(stage,0);
+    const words=c.ExamManager.buildStageExamItems(stage);
+    assert.equal(drills.length,20);
+    for(const token of ["x","-"]) assert.ok(new Set(drills.filter(q=>q.text.includes(token)).map(q=>q.text)).size>=2);
+    assert.equal(words.length,12);
+    assert.ok(words.filter(q=>q.text.includes("ー")).length>=3);
+  }
+});
+
+test("まあいは旧版・不正値はふつう。先生は保存せず、バックアップで復元", () => {
+  const {context:c,values}=fixture(), s=c.SaveManager;
+  s.create("しのび","kyu10");
+  for(const value of [undefined,"bad"]) {
+    const old=s.load();old.settings.battlePace=value;
+    values.set(s.STORAGE_KEY,JSON.stringify(old));
+    assert.equal(s.load().settings.battlePace,"normal");
+  }
+  s.setSetting("battlePace","slow");
+  const backup=s.exportBackup();
+  s.setSetting("battlePace","bad");
+  assert.equal(s.load().settings.battlePace,"normal");
+  s.restoreBackup(backup);
+  s.setSetting("teacherMode",true);
+  const before=values.get(s.STORAGE_KEY);
+  s.setSetting("battlePace","normal");
+  assert.equal(s.battlePace(s.load()),"normal");
+  assert.equal(values.get(s.STORAGE_KEY),before);
+  s.setSetting("teacherMode",false);
+  assert.equal(s.battlePace(s.load()),"slow");
+});
 console.log(`OK system regressions: ${tests} tests`);

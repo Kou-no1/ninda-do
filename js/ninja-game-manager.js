@@ -92,6 +92,7 @@ const NinjaGameManager = globalThis.NinjaGameManager = (function () {
   function rewardEligible(item, save, event) {
     const condition = item.condition;
     return condition.type === "default"
+      || condition.type === "all_bosses" && !!globalThis.KANJI_BATTLE_DATA?.honors(save.battle).outfit
       || condition.type === "correct" && save.totals.correct >= condition.n
       || condition.type === "review" && save.learning.counters.review >= condition.n
       || condition.type === "delivered" && save.learning.counters.delivered >= condition.n
@@ -266,6 +267,7 @@ const NinjaGameManager = globalThis.NinjaGameManager = (function () {
       <path class="avatar-limbs" d="M25 44 12 54m26-10 12 7M29 59l-9 12m17-12 11 12"/>
       <rect class="avatar-body" x="22" y="35" width="23" height="26" rx="6"/>
       <circle class="avatar-head" cx="33" cy="22" r="18"/>
+      ${outfit.head === "head-hachiyo" ? '<path fill="#146965" stroke="#ffcf62" stroke-width="3" d="M14 20 Q32 -9 52 20Z M32 16 17 2 32 9 48 2Z"/>' : ""}
       <path class="avatar-eye-band" d="M18 19h30v10H18Z"/>
       <path class="avatar-eyes" d="M23 23h4m10 0h4"/>
       <path class="avatar-moon" d="M32 7a5 5 0 1 0 5 5 5 5 0 0 1-5-5Z"/>
@@ -364,6 +366,16 @@ const NinjaGameManager = globalThis.NinjaGameManager = (function () {
         const selected = outfit[slot] === item.id;
         return `<button type="button" class="wardrobe-item ${selected ? "equipped" : ""}" data-outfit="${item.id}" aria-pressed="${selected}" ${owned || teacher ? "" : "disabled"}><span class="wardrobe-icon" aria-hidden="true"><svg viewBox="0 0 70 80">${avatar(Object.assign({}, outfit, { [slot]: item.id }))}</svg></span><span class="wardrobe-item-text"><strong>${esc(item.name)}</strong><span>${esc(item.desc)}</span><small>${teacher && !owned ? UI_TEXT.wardrobe.preview : selected ? UI_TEXT.wardrobe.equipped : owned ? UI_TEXT.wardrobe.equip : UI_TEXT.wardrobe.locked}</small></span></button>`;
       }).join("")}</div></fieldset>`).join("")}<p class="learning-note">${UI_TEXT.wardrobe.note}</p>`;
+    if (teacher || save.game.owned.includes("head-hachiyo")) {
+      mount.insertAdjacentHTML("afterbegin",'<button data-hachiyo>八葉をまとめて着る</button>');
+      mount.querySelector("[data-hachiyo]").onclick = () => {
+        const set = {head:"head-hachiyo",belt:"belt-hachiyo",bag:"bag-hachiyo"};
+        if (teacher) teacherOutfit = set;
+        else SaveManager.update(current => Object.assign(current.game.equipped,set));
+        renderWardrobe(mount,SaveManager.ensure());
+        mount.querySelector("[data-hachiyo]").focus();
+      };
+    }
     mount.querySelectorAll("[data-outfit]").forEach((button) => button.addEventListener("click", () => {
       const item = GAME_DATA.outfits.find((entry) => entry.id === button.dataset.outfit);
       if (teacher) teacherOutfit = Object.assign({}, outfit, { [item.slot]: item.id });

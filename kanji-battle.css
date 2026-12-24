@@ -593,3 +593,20 @@ body[data-theme="light"] #S2.battle-mode #battleMount .enemy > img {
   #menuModalMount .kb-portrait {width:85px;}
   #menuModalMount .menu-card:has(> .kb-portrait) .menu-card-main {width:100%;}
 }
+
+.courier-avatar[data-belt="belt-hachiyo"] .avatar-belt {fill:#aa2834;stroke:#ffce63}
+.courier-avatar[data-bag="bag-hachiyo"] .avatar-bag {fill:#096964;stroke:#ffce63}
+.kb-diploma {background:#fff7df;color:#332514;border:7px double #b88632;text-align:center;padding:4%;margin:1rem auto;overflow-wrap:anywhere}
+.kb-diploma h2 {font: bold 2.2em var(--mincho);color:#822e21}
+.kb-diploma > svg {display:block;margin-inline:auto}
+.kb-seals {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.4em;max-width:34em;margin-inline:auto;width:100%}
+.kb-seals span {padding:.35em 0;border:2px solid;color:#98362c;white-space:nowrap}
+@media screen and (max-width:680px) {.kb-seals {grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media print {.kb-diploma {box-sizing:border-box;width:100%;height:235mm;display:grid;align-content:space-evenly;margin:0}}
+
+.kb-pace {border:0;padding:0;margin:0 0 .5rem;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:.4rem}
+.kb-pace legend {float:left;padding:.45em;font-weight:bold}
+.kb-pace label {padding:.4em;border:2px solid transparent;border-radius:.4em;cursor:pointer}
+.kb-pace label:has(:checked) {border-color:currentColor;font-weight:bold}
+.kb-pace input {width:1.15em;height:1.15em;vertical-align:middle;margin:0 .3em 0 0}
+.kb-pace label:focus-within {outline:2px dashed currentColor}

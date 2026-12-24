@@ -277,4 +277,75 @@ test("ビューに渡す props: 約束した形(キー名)と値の範囲がそ�
   const empty = E.buildViewProps(fight(), {}); assert.equal(empty.battleState, "ready"); assert.equal(empty.prompt.currentKanji, ""); assert.equal(empty.clock.hidden, false, "実戦では時計も自分のHPも出したまま");
 });
 
+
+test("救済は現在のかなで判定し、ダメージを半減しない", () => {
+  for (const [kana,misses,assisted] of [["に",1,false],["に",2,true],["ん",2,false]]) {
+    const battle=fight(), it=item("例","にん");
+    ask(battle,it);
+    for(let i=0;i<misses;i++) missKey(battle,kana==="ん"?1:0,kana);
+    const gaugeRemaining=1-battle.question.elapsedMs/battle.question.intervalMs;
+    type(battle,it);
+    const done=E.completeQuestion(battle);
+    assert.equal(done.read,!assisted);
+    assert.equal(battle.results[0].assisted,assisted);
+    assert.equal(done.damage,E.damageFor({units:2,gaugeRemaining,combo:0,hintUsed:false},DATA.damage));
+  }
+});
+
+test("入力エンジンの現在単位が「ん」のときだけ救済を除外", () => {
+  for (const mode of ["battle","keiko"]) for (const onN of [true,false]) {
+    const b=fight("sumi-kozo",mode), q=item("判子","はんこ");
+    ask(b,q);
+    const input=context.InputEngine.start(q.reading,{});
+    input.onEvent(ev=>E.onKey(b,{...ev,wordDone:input.isDone()}));
+    for (const key of onN ? "haqqnnko" : "hannqqko") input.handleKey(key);
+    assert.ok(input.isDone());
+    assert.equal(b.question.misses,2);
+    assert.equal(b.question.assisted,!onN);
+    assert.equal(E.completeQuestion(b).read,onN);
+  }
+});
+
+test("全対戦語で攻撃間隔の上限切り捨てなし", () => {
+  for(const enemy of DATA.opponents()){
+    const slow=DATA.paced(enemy,"slow").enemy;
+    for(const q of W.poolForGrades(enemy.grades)){
+      const expected=Math.round((enemy.attack.baseMs+enemy.attack.perKeyMs*q.keys)*1.8);
+      assert.equal(E.attackIntervalMs(slow,q.keys),expected);
+    }
+  }
+});
+
+test("ゆったり 固定乱数で各200戦、36打/分・正打90%・既知70%・思考2秒", () => {
+  const rates=[];
+  for (const [index,enemy] of DATA.opponents().entries()) {
+    const rng=W.mulberry32(20261223+index), pool=W.poolForGrades(enemy.grades);
+    const options=DATA.paced(enemy,"slow");
+    let wins=0;
+    for(let trial=0;trial<200;trial++){
+      const battle=E.createBattle(options);
+      let time=0;
+      const limit=options.config.battle.limitSeconds*1000;
+      for(const q of W.pickQuestions(pool,{},40,{rng})){
+        ask(battle,q);
+        E.tick(battle,2000); time+=2000;
+        if(rng()>=.7) E.setHint(battle,true);
+        const session=context.InputEngine.start(q.reading,{});
+        session.onEvent(event=>E.onKey(battle,{...event,wordDone:session.isDone()}));
+        while(!session.isDone() && !battle.outcome && time<limit){
+          const dt=60000/36;
+          time+=dt; E.tick(battle,dt);
+          if(time>=limit || battle.outcome) break;
+          session.handleKey(rng()<.9 ? session.displayRomaji().rest[0] : "q");
+        }
+        if(time>=limit || battle.outcome) break;
+        if(E.completeQuestion(battle).defeated){wins++;break;}
+        time+=120;
+      }
+    }
+    rates.push(wins/200);
+    console.log(enemy.name,wins,"/200");
+  }
+  assert.ok(rates.every(rate=>rate>=.90),JSON.stringify(rates));
+});
 console.log(`OK kanji battle engine: ${tests} tests`);

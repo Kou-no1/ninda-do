@@ -5,10 +5,57 @@ const SaveManager = globalThis.SaveManager = (function () {
   const DAN_ORDER = ["none", "genin", "chunin", "jonin", "tokujonin", "kage"];
   const CODE_ALPHABET = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ";
   const memoryStorage = {};
+  let teacherPace = null;
   let syncAdapter = null;
   let memoryOnly = false;
   let storageWarning = "";
   let loadFailed = false;
+  // ensure() が一時記録を作った後も、復元するまで元の文字列を保持。
+  let damaged = null;
+  function brokenKey(number) {
+    return STORAGE_KEY + ".broken" + (number === 1 ? "" : "." + number);
+  }
+
+  // 本記録がメモリ保存中でも、端末に退避済みの原文を参照する。
+  function brokenNumbers() {
+    if (!isTeacherMode()) return [];
+    const numbers = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        const n = key === brokenKey(1) ? 1 : Number(key?.split(".").pop());
+        if (Number.isSafeInteger(n) && n > 0 && key === brokenKey(n)) numbers.push(n);
+      }
+    } catch { return []; }
+    return numbers.sort((a, b) => a - b);
+  }
+
+  function brokenText(number) {
+    if (!isTeacherMode() || !Number.isSafeInteger(number) || number < 1) return null;
+    try { return localStorage.getItem(brokenKey(number)); }
+    catch { return null; }
+  }
+
+  function protectOriginal() {
+    if (damaged === null) return true;
+    try {
+      for (let number = 1; ; number++) {
+        const key = brokenKey(number);
+        const previous = localStorage.getItem(key);
+        if (previous === damaged) break;
+        if (previous !== null) continue;
+        localStorage.setItem(key, damaged);
+        if (localStorage.getItem(key) !== damaged) throw new Error("退避を確認できません");
+        break;
+      }
+      damaged = null;
+      return true;
+    } catch {
+      memoryOnly = true;
+      storageWarning = "まえの記録をのこしました。今の記録はとじる前にバックアップしてね。";
+      return false;
+    }
+  }
 
   function now() {
     return Date.now();
@@ -49,7 +96,7 @@ const SaveManager = globalThis.SaveManager = (function () {
       weakTargets: [],
       best: { shippuScore: 0, kpm: 0, rhythm: "—", combo: 0, banzuke: {}, courier: {}, lanternCourier: {} },
       streak: { last: "", days: 0 },
-      settings: { se: true, voice: true, display: "night", teacherMode: false, kanjiDisplay: true, textSize: "normal", lineSpacing: "normal", fingerSymbols: false, reduceMotion: false },
+      settings: { battlePace: "normal", se: true, voice: true, display: "night", teacherMode: false, kanjiDisplay: true, textSize: "normal", lineSpacing: "normal", fingerSymbols: false, reduceMotion: false },
       eventLog: []
     };
   }
@@ -82,7 +129,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     const battle = { v: 1, weak: {}, best: {}, book: [] };
     if (!value || typeof value !== "object" || Array.isArray(value)) return battle;
     const data = typeof KANJI_BATTLE_DATA !== "undefined" ? KANJI_BATTLE_DATA : null;
-    const enemyIds = data ? data.enemies.map((enemy) => enemy.id) : [];
+    const enemyIds = data ? data.opponents().map((enemy) => enemy.id) : [];
     const weakMax = data ? data.srs.weakMax : 200;
     const weak = value.weak && typeof value.weak === "object" && !Array.isArray(value.weak) ? value.weak : {};
     for (const [id, record] of Object.entries(weak)) {
@@ -113,14 +160,15 @@ const SaveManager = globalThis.SaveManager = (function () {
   }
 
   function load() {
+    const raw = storageGet(STORAGE_KEY);
     try {
-      const raw = storageGet(STORAGE_KEY);
-      if (!raw) return null;
+      if (raw == null) return null;
       const data = normalize(JSON.parse(raw));
       loadFailed = false;
       return data;
     } catch (error) {
       storageWarning = "記録をよめません。バックアップからもどすか、あいことばをつかってね。";
+      if (!memoryOnly) damaged = raw;
       loadFailed = true;
       console.warn("SaveManager.load failed", error);
       return null;
@@ -168,6 +216,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     merged.best.banzuke = Object.fromEntries(Object.entries(merged.best.banzuke).filter(([id, record]) =>
       RANK_DATA.banzuke.courses.some((course) => course.id === id) && record && Number.isFinite(record.score) && record.score >= 0
       && RANK_DATA.banzuke.tierOrder.includes(record.tier) && /^\d{4}-\d{2}-\d{2}$/.test(record.date || "")));
+    merged.settings.battlePace = merged.settings.battlePace === "slow" ? "slow" : "normal";
     merged.settings.display = merged.settings.display === "light" ? "light" : "night";
     ["se", "voice", "teacherMode", "kanjiDisplay", "fingerSymbols", "reduceMotion"].forEach((key) => { merged.settings[key] = typeof merged.settings[key] === "boolean" ? merged.settings[key] : defaultSettings[key]; });
     merged.settings.textSize = merged.settings.textSize === "large" ? "large" : "normal";
@@ -176,6 +225,13 @@ const SaveManager = globalThis.SaveManager = (function () {
     merged.game = NinjaGameManager.normalizeProgress(save.game);
     merged.garden = normalizeGarden(save.garden);
     merged.battle = normalizeBattle(save.battle);
+    const rules = globalThis.KANJI_BATTLE_DATA;
+    if (rules && !merged.settings.teacherMode) {
+      if (rules.honors(merged.battle).outfit) {
+        for (const slot of ["head","belt","bag"]) addUnique(merged.game.owned, slot+"-hachiyo");
+      }
+      if (rules.mastered(merged.battle)) addUnique(merged.nicknames, "kanji-god");
+    }
     merged.unitStats = Object.fromEntries(Object.entries(save.unitStats || {}).filter(([unit, stat]) =>
       (ROMAJI_TABLE[unit] || FINGER_DATA.keys[unit]) && stat && typeof stat === "object").map(([unit, stat]) =>
       [unit, { attempts: number(stat.attempts), misses: Math.min(number(stat.attempts), number(stat.misses)) }]));
@@ -202,7 +258,19 @@ const SaveManager = globalThis.SaveManager = (function () {
     const current = load();
     if (isTeacherMode(current) && !(options && options.allowTeacherWrite)) return current;
     if (isTeacherMode(current)) next = Object.assign({}, current, { settings: next.settings });
-    if (options && options.restore) memoryOnly = false;
+    if (options?.restore) {
+      // 読み出せなかった端末でも、確認せずに書き戻さない。
+      if (memoryOnly && damaged === null) {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw !== null) {
+            try { normalize(JSON.parse(raw)); } catch { damaged = raw; }
+          }
+          memoryOnly = false;
+        } catch { memoryOnly = true; }
+      }
+      if (damaged !== null && protectOriginal()) memoryOnly = false;
+    } else if (damaged !== null) memoryOnly = true;
     storageSet(STORAGE_KEY, JSON.stringify(normalize(next)));
     return next;
   }
@@ -426,9 +494,19 @@ const SaveManager = globalThis.SaveManager = (function () {
     delete memoryStorage[key];
   }
 
+  function battlePace(record) {
+    return (isTeacherMode(record) && teacherPace) || record.settings.battlePace;
+  }
+
   function setSetting(key, value) {
+    if (key === "teacherMode") teacherPace = null;
+    if (key === "battlePace" && isTeacherMode()) {
+      teacherPace = value === "slow" ? "slow" : "normal";
+      return load();
+    }
     return update((saveData) => {
-      if (key === "display") saveData.settings.display = value === "light" ? "light" : "night";
+      if (key === "battlePace") saveData.settings.battlePace = value === "slow" ? "slow" : "normal";
+      else if (key === "display") saveData.settings.display = value === "light" ? "light" : "night";
       else if (key === "textSize") saveData.settings.textSize = value === "large" ? "large" : "normal";
       else if (key === "lineSpacing") saveData.settings.lineSpacing = value === "wide" ? "wide" : "normal";
       else if (key === "teacherMode") saveData.settings.teacherMode = !!value;
@@ -671,7 +749,7 @@ const SaveManager = globalThis.SaveManager = (function () {
     betterRhythm,
     nextStageId,
     sanitizeName,
-    setSetting,
+    setSetting, battlePace,
     setEquippedNickname,
     selectGardenPlant,
     grantNickname,
@@ -680,6 +758,8 @@ const SaveManager = globalThis.SaveManager = (function () {
     reset,
     setSyncAdapter,
     flush, exportBackup, parseBackup, restoreBackup, stageUnlocked, updateCourierBest, updateLanternBest, saveCourierReplay, equipOutfit, day: todayJst,
+    brokenNumbers, brokenText,
+    hasBrokenSave: () => damaged !== null,
     storageStatus: () => ({ persistent: !memoryOnly, warning: storageWarning })
   };
 })();

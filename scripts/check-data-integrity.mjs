@@ -424,7 +424,7 @@ game.routes.forEach((route) => ok(route.id && route.label && route.destination, 
 ok(new Set(game.outfits.map((item) => item.id)).size === game.outfits.length, "NG [outfits] IDが重複しています");
 for (const slot of ["head", "belt", "bag"]) ok(game.outfits.filter((item) => item.slot === slot && item.condition.type === "default").length === 1, `NG [outfits:${slot}] 初期装備は1つ必要です`);
 for (const item of game.outfits) {
-  ok(item.name && item.desc && ["head", "belt", "bag"].includes(item.slot) && ["default", "correct", "accuracy", "review", "combo", "delivered"].includes(item.condition.type), `NG [outfit:${item.id}] 条件が不正です`);
+  ok(item.name && item.desc && ["head", "belt", "bag"].includes(item.slot) && ["default", "correct", "accuracy", "review", "combo", "delivered", "all_bosses"].includes(item.condition.type), `NG [outfit:${item.id}] 条件が不正です`);
   if (item.condition.type !== "default") ok(Number.isInteger(item.condition.n) && item.condition.n > 0, `NG [outfit:${item.id}] 数値が不正です`);
   if (item.condition.type === "accuracy") ok(item.condition.accuracy > 0 && item.condition.accuracy <= 1, `NG [outfit:${item.id}] 正確率が不正です`);
 }

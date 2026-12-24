@@ -185,6 +185,22 @@ const CollectionRenderer = globalThis.CollectionRenderer = (function () {
         <p class="hint">うちこみの記録はもどらないよ。</p>
       </div>
       ${growthRecordsHtml(save)}`;
+    if (SaveManager.isTeacherMode(save) || KANJI_BATTLE_DATA.mastered(save.battle)) {
+      const diploma = `<article class="kb-diploma"><svg width="84" viewBox="-45 -45 90 90" aria-hidden="true">
+        ${Array.from({length:8},(_,i)=>`<path transform="rotate(${45*i})" fill="#bd852a" d="M0 -42Q25 -20 0 0Q-25 -20 0 -42"/>`).join("")}
+        <circle r="10" fill="#a83221"/></svg><h2>漢字神</h2>
+        <h3>${SaveManager.isTeacherMode(save) ? "先生用 見本" : escapeHtml(save.name)} 殿</h3>
+        <p>漢字の陣　全十二級の語を自力で読んだことを認めます。</p>
+        <div class="kb-seals">${KANJI_BATTLE_DATA.keiko.grades.map(g=>`<span>${KANJI_BATTLE_DATA.gradeLabel(g)}</span>`).join("")}</div>
+        <p>忍打道　師範之印</p></article>`;
+      mount.insertAdjacentHTML("beforeend",diploma+'<button id="printKanjiLicense">特別免状をいんさつする</button>');
+      document.getElementById("printKanjiLicense").onclick = () => {
+        const print = document.getElementById("printLicense");
+        print.removeAttribute("data-print-mode");
+        print.innerHTML = diploma;
+        try { window.print(); } finally { renderPrintLicense(SaveManager.ensure()); }
+      };
+    }
     renderPrintLicense(save);
     document.getElementById("printLicenseButton").addEventListener("click", () => {
       document.getElementById("printLicense").removeAttribute("data-print-mode");
@@ -383,15 +399,43 @@ const CollectionRenderer = globalThis.CollectionRenderer = (function () {
 
   function wireBackup() {
     const fileInput = document.getElementById("backupFileInput");
-    document.getElementById("exportBackupButton").addEventListener("click", () => {
-      const url = URL.createObjectURL(new Blob([SaveManager.exportBackup()], { type: "application/json" }));
+    const numbers = SaveManager.brokenNumbers();
+    if (numbers.length) {
+      const group = document.createElement("details");
+      group.innerHTML = '<summary>先生用・読み込めなかった記録を書き出す</summary>' +
+        '<p class="hint">退避した順に、元のままテキストで保存します。通常のバックアップとは別のファイルです。</p>';
+      const buttons = document.createElement("div");
+      buttons.className = "button-row";
+      for (const number of numbers) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "退避記録 " + number + " を保存";
+        button.onclick = () => {
+          const raw = SaveManager.brokenText(number);
+          if (raw === null) {
+            document.getElementById("backupMessage").textContent = "退避した記録を読み込めません。";
+            return;
+          }
+          download(new Blob([raw], {type:"text/plain;charset=utf-8"}), "ninda-do-broken-" + number + ".txt");
+        };
+        buttons.appendChild(button);
+      }
+      group.appendChild(buttons);
+      fileInput.before(group);
+    }
+    function download(blob, filename) {
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `ninda-do-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    document.getElementById("exportBackupButton").addEventListener("click", () => {
+      download(new Blob([SaveManager.exportBackup()], { type: "application/json" }),
+        `ninda-do-backup-${new Date().toISOString().slice(0, 10)}.json`);
     });
     document.getElementById("importBackupButton").addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", () => {

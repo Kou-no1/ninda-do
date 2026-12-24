@@ -49,6 +49,11 @@
       <h1 id="logoMount" class="logo-mount"></h1>
       <p class="catch">型（かた）をきわめた者だけが、疾風（はやて）をゆるされる。<br>——それが、忍打道。</p>
       <form id="nameForm" class="entry-panel">
+        <div id="brokenSave" role="alert" hidden>
+          まえの記録がよみこめません。記録はのこしてあります。先生にしらせてね。
+          <button type="button" id="recoverSave">ファイルからもどす</button>
+          <input type="file" id="recoverFile" accept=".json,application/json" hidden>
+        </div>
         <label for="ninjaName">にんじゃネーム</label>
         <input id="ninjaName" maxlength="10" autocomplete="off" placeholder="しのびまる">
         <p class="hint">ほんとうの名まえじゃなくていいよ。</p>
