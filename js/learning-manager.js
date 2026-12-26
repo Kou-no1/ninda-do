@@ -97,6 +97,17 @@ const LearningManager = globalThis.LearningManager = (function () {
     return result;
   }
 
+  function nextGoal(save, day) {
+    const choices = plan(save, day);
+    const review = choices.find(item => item.id === "review");
+    if (review) return {id:"review", stage:review.stage.id, label:review.stage.label+"のおさらい"};
+    const current = choices.find(item => item.id === "practice").stage;
+    if (save.dan !== "none") return {id:"jissen", label:"実戦の間"};
+    const practiced = save.practicedStages.includes(current.id);
+    return {id:practiced ? "exam" : "practice", stage:current.id,
+      label:current.label + (practiced ? "のためし" : "のれんしゅう")};
+  }
+
   function plan(save, day) {
     const reviews = CURRICULUM_DATA.stages.filter((item) => SaveManager.stageUnlocked(item.id, save) && (save.practicedStages.includes(item.id) || save.clearedStages.includes(item.id)));
     const due = reviews.filter((item) => !save.learning.reviews[item.id] || save.learning.reviews[item.id].due <= day)
@@ -320,5 +331,5 @@ const LearningManager = globalThis.LearningManager = (function () {
     return weak ? { text: UI_TEXT.coach.key.replace("{key}", weak[0]), stageId: id, review: true, key: weak[0] } : { text: UI_TEXT.coach.calm };
   }
 
-  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
+  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, nextGoal, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
 })();

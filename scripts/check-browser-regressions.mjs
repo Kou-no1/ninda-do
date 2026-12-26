@@ -316,6 +316,28 @@ try {
     await screenshot("result-1366.png");
   });
 
+  await test("next goal and result controls fit at 1024x600", async () => {
+    await send("Emulation.setDeviceMetricsOverride",{width:1024,height:600,deviceScaleFactor:1,mobile:false});
+    await fresh();
+    await evaluate("NindaApp.showScreen('S1')");
+    const visible = selector => evaluate(`Array.from(document.querySelectorAll('${selector}')).every(el=>{
+      const r=el.getBoundingClientRect();return r.height>0 && r.top>=0 && r.bottom<=600 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    })`);
+    assert.ok(await evaluate("todayButton.textContent==='つぎの修行' && todayTarget.innerText.includes('れんしゅう')"));
+    assert.ok(await visible("#todayButton,#todayTarget"));
+    await clickVisible("#todayButton");
+    assert.equal(await evaluate("NindaApp.currentScreen()"),"S2");
+    await evaluate("TrainingManager.finish()");
+    assert.ok(await evaluate("document.querySelector('.result-actions button') && !document.querySelector('.result-more').open"));
+    assert.ok(await visible(".result-actions button"));
+    assert.ok(await evaluate("document.querySelector('.result-done,.rw-hero') && document.querySelector('.result-coach')"));
+    await clickVisible(".result-more summary");
+    assert.ok(await evaluate("document.querySelector('.result-more').open"));
+    assert.ok(await visible(".result-actions button"));
+    await clickVisible("[data-modal-action=home]");
+    await send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+  });
+
   await test("grade result has no speed DOM, Tab cycles and Esc returns home", async () => {
     await fresh();
     await evaluate(`NindaApp.showScreen('S2');TrainingManager.startRunner({screen:'S2',stageId:'kyu9',items:[{text:'a',kind:'in'}],guideLevel:3,mode:'training'});__key('a');`);
@@ -323,6 +345,9 @@ try {
     assert.equal(await evaluate("!!document.querySelector('#resultModalMount .result-speed')"), false);
     assert.equal(await evaluate("/KPM/.test(document.getElementById('examStats').textContent+document.getElementById('trainingStats').textContent)"), false);
     await evaluate("document.querySelector('[data-modal-action=home]').focus();");
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+    assert.ok(await evaluate("document.activeElement.matches('.result-more summary')"));
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
     assert.equal(await evaluate("document.activeElement.dataset.modalAction"), "again");
@@ -613,7 +638,7 @@ try {
     await screenshot("courier-route-result.png");
     assert.equal(await evaluate("document.querySelector('.result-dialog').scrollHeight<=document.querySelector('.result-dialog').clientHeight+1"), true,
       JSON.stringify(await evaluate("({height:document.querySelector('.result-dialog').clientHeight,content:document.querySelector('.result-dialog').scrollHeight})")));
-    await evaluate("document.querySelector('.result-challenge input').focus();");
+    await evaluate("__advance(800);document.querySelector('.result-challenge input').focus();");
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     assert.equal(await evaluate("document.querySelector('#promptKana .prompt-progress').textContent.replace(/\\s/g,'')===__firstCourierPrompt"), true);
@@ -702,14 +727,20 @@ try {
     await evaluate("__advance(100)");
     const primary = () => lanternText("#resultModalMount .result-main-stat strong");
     const detail = () => lanternText("#resultModalMount .result-game-detail");
+    await clickVisible(".result-more summary");
     assert.equal(await primary(), "9本");
     assert.match(await detail(), /つぎ[^。]*10本/);
     assert.equal(await lanternText("[data-modal-action=again]"), "同じ道でもう一便");
+    await clickVisible(".result-more summary");
     await screenshot("courier-lantern-result.png");
     await send("Emulation.setDeviceMetricsOverride", { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
     await evaluate("SaveManager.setSetting('display','light');NindaApp.applyTheme();");
     assert.equal(await evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('.result-dialog').scrollHeight <= document.querySelector('.result-dialog').clientHeight + 1"), true);
     assert.equal(await evaluate("document.activeElement.dataset.modalAction"), "again");
+    await evaluate("__advance(799);__key('Enter')");
+    assert.ok(await evaluate("!resultOverlay.hidden"));
+    await evaluate("__advance(1);document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true}))");
+    assert.ok(await evaluate("!resultOverlay.hidden"));
     await evaluate("__key('Enter')");
     await checkHud(0, 0, 30);
     assert.equal(await evaluate("document.querySelector('#promptKana').getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth"), true);
@@ -723,6 +754,7 @@ try {
     await keys(second.slice(0, -1));
     // At exactly 30s the last key cannot earn a rescue bonus, even before the next timer tick.
     await evaluate(`__clock+=30000;__key(${JSON.stringify(second.slice(-1))});`);
+    await clickVisible(".result-more summary");
     assert.equal(await primary(), "1本");
     assert.match(await detail(), /つぎ[^。]*10本/);
     assert.equal(await evaluate("SaveManager.ensure().best.lanternCourier['sato-bin']"), 9);
@@ -747,6 +779,7 @@ try {
     await clickVisible("[data-modal-action=again]");
     await evaluate("__clock+=30000;__key('Enter');");
     assert.equal(await evaluate("document.getElementById('resultOverlay').hidden"), false);
+    await clickVisible(".result-more summary");
     assert.equal(await lanternText("#resultModalMount .result-main-stat strong"), "0本");
     await clickVisible("[data-modal-action=home]");
     assert.equal(await lanternText("#trainingStats"), "");
@@ -782,6 +815,7 @@ try {
     await openLantern("tsuki-bin");
     await deliverWord(); await deliverWord();
     await evaluate("__advance(34000)");
+    await clickVisible(".result-more summary");
     assert.equal(await lanternText("#resultModalMount .result-main-stat strong"), "2本");
     await clickVisible("[data-modal-action=home]");
     assert.deepEqual(await evaluate("SaveManager.ensure()"), before);
@@ -1043,7 +1077,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.25.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.26.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {

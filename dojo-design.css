@@ -187,3 +187,18 @@
 
   #battleHero .bh-action { font-size: 14px; }
 }
+
+/* 次の目標 */
+.today-goal {grid-column:1/-1}
+#todayButton {width:100%;font-weight:800}
+#todayTarget {display:block;padding:3px 1em 0;font-size:.92em}
+.reading-goal {font-weight:700;color:#784518;text-align:center}
+.result-done {padding:.5em;background:#f9e7ba;color:#432a14;border-radius:6px;text-align:center}
+.result-done h3 {margin:0;font-size:.92em}
+.result-done strong {font: bold 1.35em var(--mincho)}
+.result-more {text-align:left;min-width:0}
+.result-more summary {cursor:pointer;padding:.45em .8em;font-weight:bold;background:#0001}
+.result-more[open] > :not(summary) {margin-block:.45em;text-align:center}
+.result-modal-shell:has(.result-more) {display:flex;flex-direction:column;max-height:80vh}
+.result-modal-shell .result-modal:has(.result-more) {min-height:0;overflow:auto;grid-template-columns:minmax(0,1fr)}
+.result-modal-shell:has(.result-more) .result-actions {flex:none}

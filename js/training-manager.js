@@ -15,6 +15,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   let active = null;
   let keyListenerReady = false;
   let modalKeyListenerReady = false;
+  const RESULT_ENTER_DELAY_MS = 800;
   let modalState = null;
   let persistenceReady = false;
   const ITEM_TRANSITION_MS = 120;
@@ -523,6 +524,12 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     const gardenMessage = grownPlant && UI_TEXT.garden.grew.replace("{plant}", grownPlant.label)
       .replace("{stage}", grownPlant.stages[state.gardenGrowth.stage]);
     const advice = state.config.screen === "S2" && state.config.advice !== false ? LearningManager.advice(summary, state.config.contentStageId || state.config.stageId) : null;
+    const compact = typing && state.config.screen === "S2";
+    const previous = !teacherNote && state.previousRecord;
+    const key = compact && previous && improvedKeys(summary, previous)[0];
+    const gain = previous && Math.round((summary.accuracy - previous.acc) * 100);
+    const done = key ? key+" が よくなったよ！" : gain > 0 ? "正確率が "+gain+"ポイント アップ！" :
+      showDeliveries ? resultData.deliveryCount+"本 とどけたよ" : state.completedItems+"問 うちおえたよ";
     const speedHtml = isJissen && !showDeliveries
       ? `<div class="result-speed">
           ${Number.isFinite(resultData.score) ? `<div><span>スコア</span><strong>${resultData.score}</strong></div>` : ""}
@@ -534,6 +541,9 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     const body = `<div class="result-modal ${state.config.presentation === "courier" || resultData.challengeCode ? "result-courier" : ""}${showDeliveries ? " result-lantern" : ""}">
         ${resultData.bestUpdated ? `<div class="result-best-ribbon">じこベスト！</div>` : ""}
         ${resultData.tier === "月光" ? `<div class="moon-bloom" aria-hidden="true"></div>` : ""}
+        ${compact ? `<div class="result-done"><h3>今回できたこと</h3><strong>${escapeHtml(done)}</strong></div>
+          ${advice ? `<div class="result-coach"><h3>つぎの1つ</h3><p>${escapeHtml(advice.text)}</p></div>` : ""}
+          <details class="result-more"><summary>くわしく</summary>` : ""}
         ${typing ? `<div class="result-main-stat">
           <span>${showDeliveries ? UI_TEXT.courier.delivered : "正確率"}</span>
           <strong>${showDeliveries ? `${resultData.deliveryCount}本` : accuracy}</strong>
@@ -548,13 +558,14 @@ const TrainingManager = globalThis.TrainingManager = (function () {
         </div>` : ""}
         ${showDeliveries ? detailHtml : ""}
         ${speedHtml}
-        ${gardenMessage ? `<p class="result-garden">${escapeHtml(gardenMessage)}</p>` : ""}
         ${typing ? weakKeysHtml(summary) : ""}
         ${typing ? growthHtml(summary, state.previousRecord) : ""}
         ${showDeliveries ? "" : detailHtml}
+        ${compact && parsed.rest ? `<div class="result-message">${parsed.rest}</div>` : ""}
+        ${compact ? "</details>" : ""}
+        ${gardenMessage ? `<p class="result-garden">${escapeHtml(gardenMessage)}</p>` : ""}
         ${resultData.challengeCode ? `<label class="result-challenge">${UI_TEXT.shared.result}<input type="text" readonly value="${escapeHtml(resultData.challengeCode)}" aria-label="${UI_TEXT.shared.code}"></label>` : ""}
-        ${advice ? `<div class="result-coach"><h3>${UI_TEXT.coach.title}</h3><p>${escapeHtml(advice.text)}</p></div>` : ""}
-        ${parsed.rest ? `<div class="result-message">${parsed.rest}</div>` : ""}
+        ${!compact && parsed.rest ? `<div class="result-message">${parsed.rest}</div>` : ""}
         ${teacherNote}
       </div>`;
     const actions = [
@@ -582,8 +593,13 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     });
     openModal({
       title: parsed.title || (isJissen ? "実戦の記録" : "修行の記録"),
+      resultEnterDelay: state.config.resultEnterDelay ?? RESULT_ENTER_DELAY_MS,
       bodyHtml: body,
-      onOpen: mount => globalThis.RewardCelebration?.mount(mount, state, summary),
+      onOpen(mount) {
+        globalThis.RewardCelebration?.mount(mount, state, summary);
+        // 新しい巻物・二つ名は上段の演出で伝える。
+        if (compact && mount.querySelector(".rw-hero[data-tone=celebrate]")) mount.querySelector(".result-done")?.remove();
+      },
       actions,
       defaultActionId: "again",
       escapeActionId: "home"
@@ -663,6 +679,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     });
     if (typeof options.onOpen === "function") options.onOpen(mount);
     modalState = {
+      enterAfter: options.resultEnterDelay == null ? null : performance.now() + options.resultEnterDelay,
       overlay,
       mount,
       actionMap,
@@ -687,6 +704,11 @@ const TrainingManager = globalThis.TrainingManager = (function () {
         return;
       }
       if (event.key === "Enter" && (!isEditableTarget(event.target) || event.target.readOnly)) {
+        if (modalState.enterAfter !== null && (event.repeat || performance.now() < modalState.enterAfter)) {
+          event.preventDefault();
+          return;
+        }
+        if (event.target?.closest?.("summary")) return;
         const focused = event.target && event.target.closest && event.target.closest("[data-modal-action]");
         const actionId = focused ? focused.dataset.modalAction : modalState.defaultActionId;
         if (!actionId) return;
@@ -705,7 +727,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   }
 
   function trapModalFocus(event) {
-    const focusable = Array.from(modalState.overlay.querySelectorAll("button, [href], input, textarea, select, [tabindex]:not([tabindex='-1'])"))
+    const focusable = Array.from(modalState.overlay.querySelectorAll("button, summary, [href], input, textarea, select, [tabindex]:not([tabindex='-1'])"))
       .filter((element) => !element.disabled && element.offsetParent !== null);
     if (!focusable.length) return;
     const first = focusable[0];
@@ -914,13 +936,17 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     if (!partial) SaveManager.flush();
   }
 
-  function growthHtml(summary, previous) {
-    if (!previous || SaveManager.isTeacherMode()) return "";
-    const diff = Math.round((summary.accuracy - previous.acc) * 100);
-    const improved = Object.entries(summary.keyStats).filter(([key, stat]) => {
+  function improvedKeys(summary, previous) {
+    return Object.entries(summary.keyStats || {}).filter(([key, stat]) => {
       const before = previous.keyStats && previous.keyStats[key];
       return before && before.attempts >= 3 && stat.attempts >= 3 && stat.misses / stat.attempts < before.misses / before.attempts;
     }).map(([key]) => key).slice(0, 3);
+  }
+
+  function growthHtml(summary, previous) {
+    if (!previous || SaveManager.isTeacherMode()) return "";
+    const diff = Math.round((summary.accuracy - previous.acc) * 100);
+    const improved = improvedKeys(summary, previous);
     return `<div class="result-growth"><h3>${UI_TEXT.growth.compare}</h3><p>${UI_TEXT.growth.accuracy} ${diff > 0 ? "+" : ""}${diff}${UI_TEXT.growth.points} ／ ${UI_TEXT.growth.rhythm} ${escapeHtml(previous.rhythm)} → ${escapeHtml(summary.rhythm)}</p>
       ${improved.length ? `<p>${UI_TEXT.growth.improved} ${improved.map((key) => `<kbd>${escapeHtml(key)}</kbd>`).join(" ")}</p>` : ""}</div>`;
   }

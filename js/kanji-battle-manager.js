@@ -322,6 +322,10 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     const before = measure(thisRun.snapshot.battle);
     const now = measure(saved);
     const gains = [];
+    const title = data().readingTitle(saved).title;
+    if (title && title !== "漢字神" && title !== data().readingTitle(thisRun.snapshot.battle).title) {
+      gains.push("称号「"+title+"」を手に入れた！");
+    }
     const old = data().honors(thisRun.snapshot.battle), earned = data().honors(saved);
     if (!old.outfit && earned.outfit) { gains.push("八葉の衣装を手に入れた！"); thisRun.focusCard="hachiyo"; }
     if (!old.secret && earned.secret) { gains.push("虹の鳳凰があらわれた！"); thisRun.focusCard=data().special.id; }
@@ -391,7 +395,7 @@ const KanjiBattleManager = globalThis.KanjiBattleManager = (function () {
     }));
     if (teacher || data().honors(save.battle).outfit) cards.push({id:"hachiyo",name:"八葉の衣装",desc:"まとめて着る",run() { NindaApp.closeMenuModal(false); LearningManager.open("wardrobe"); }});
     if (teacher || data().mastered(save.battle)) cards.push({id:"kanji-certificate",name:"漢字神",desc:"特別免状を見る",run() { NindaApp.closeMenuModal(false); NindaApp.showScreen("S5"); }});
-    NindaApp.openMenuModal({ title: data().label, focusCard, pace:SaveManager.battlePace(save), teacherBadge: teacher, cards, gallery:true,
+    NindaApp.openMenuModal({ title: data().label, focusCard, readingGoal:data().readingTitle(save.battle).label, pace:SaveManager.battlePace(save), teacherBadge: teacher, cards, gallery:true,
       back: { label: "もどる", run() { NindaApp.closeMenuModal(true); } },
       footerHtml: `<p class="menu-footer-note">準1級・1級は辞書をもとに選んだ練習用の目安です。${esc(text.credit)}</p>` });
   }

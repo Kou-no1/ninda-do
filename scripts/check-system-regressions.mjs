@@ -746,4 +746,36 @@ test("まあいは旧版・不正値はふつう。先生は保存せず、バ�
   s.setSetting("teacherMode",false);
   assert.equal(s.battlePace(s.load()),"slow");
 });
+test("つぎの修行はおさらいを優先し、練習・試し・実戦を切り替える", () => {
+  const {context:c}=fixture();
+  c.SaveManager.create("てすと","kyu9");
+  const save=c.SaveManager.ensure();
+  const goal=()=>c.LearningManager.nextGoal(save,"2026-10-04");
+  assert.equal(goal().id,"practice");
+  save.practicedStages.push("kyu9");
+  save.learning.reviews.kyu9={due:"2026-10-05"};
+  assert.equal(goal().id,"exam");
+  save.dan="genin";
+  assert.equal(goal().id,"jissen");
+  save.clearedStages.push("kyu10");
+  save.learning.reviews.kyu10={due:"2026-10-04"};
+  const before=JSON.stringify(save);
+  assert.equal(goal().id,"review");
+  assert.equal(goal().stage,"kyu10");
+  assert.equal(JSON.stringify(save),before);
+});
+
+test("中間称号は保存済みの自力読みだけで決まり、漢字神は全語制覇のみ", () => {
+  const {context:c}=fixture();
+  const ids=c.KanjiBattleWords.poolForGrades().map(q=>q.id);
+  const at=n=>c.KANJI_BATTLE_DATA.readingTitle({readIds:ids.slice(0,n)});
+  let last="";
+  for (const [n,title] of [[10,"読みはじめ"],[50,"読み見習い"],[100,"百語読み"],[300,"三百語読み"],[500,"五百語読み"],[1000,"千語読み"],[2000,"二千語読み"],[3000,"三千語読み"],[4747,"漢字神"]]) {
+    assert.equal(at(n-1).title,last);
+    assert.ok(at(n-1).label.includes("あと1語"));
+    assert.equal(at(n).title,title);
+    last=title;
+  }
+});
+
 console.log(`OK system regressions: ${tests} tests`);
