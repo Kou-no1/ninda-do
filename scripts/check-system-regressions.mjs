@@ -754,6 +754,8 @@ test("つぎの修行はおさらいを優先し、練習・試し・実戦を�
   assert.equal(goal().id,"practice");
   save.practicedStages.push("kyu9");
   save.learning.reviews.kyu9={due:"2026-10-05"};
+  assert.equal(goal().id,"practice");
+  save.eventLog.push({type:"session_end",stageId:"kyu9",completed:true,acc:1,ts:Date.parse("2026-10-03T14:59:59Z")});
   assert.equal(goal().id,"exam");
   save.dan="genin";
   assert.equal(goal().id,"jissen");
@@ -763,6 +765,58 @@ test("つぎの修行はおさらいを優先し、練習・試し・実戦を�
   assert.equal(goal().id,"review");
   assert.equal(goal().stage,"kyu10");
   assert.equal(JSON.stringify(save),before);
+});
+
+test("入門・壱は直近の完了が75%なら練習、85%以上なら試し。修行帳は従来どおり", () => {
+  const {context:c}=fixture();
+  const s=c.SaveManager, day=s.day();
+  s.create("てすと","nyumon1");
+  s.markPracticed("nyumon1");
+  const goal=()=>c.LearningManager.nextGoal(s.ensure(),day).id;
+  assert.equal(goal(),"practice");
+  for(const [acc,expected] of [[.75,"practice"],[.85,"exam"],[.88,"exam"],[.75,"practice"]]){
+    s.logEvent("session_end",{stageId:"nyumon1",completed:true,acc});
+    assert.equal(goal(),expected);
+  }
+  s.logEvent("session_end",{stageId:"nyumon1",completed:false,acc:1});
+  assert.equal(goal(),"practice");
+  assert.equal(c.LearningManager.plan(s.ensure(),day)[0].id,"review");
+  assert.equal(c.LearningManager.nextGoal(s.ensure(),s.day(86400000)).id,"practice");
+});
+
+test("未登録の段を飛ばし、期日が複数でも低正確率のおさらい後は試し。翌日は再案内", () => {
+  const {context:c}=fixture(), s=c.SaveManager;
+  s.create("てすと","kyu9");
+  const save=s.ensure(), today="2026-10-04";
+  save.practicedStages.push("kyu9");
+  save.clearedStages.push("nyumon1","kyu10");
+  save.learning.reviews.kyu10={due:"2026-10-03",step:0};
+  save.learning.reviews.nyumon1={due:today,step:0};
+  const goal=(day=today)=>c.LearningManager.nextGoal(save,day);
+  const midnight=Date.parse(today+"T00:00:00+09:00");
+  save.eventLog.push({type:"session_end",stageId:"kyu9",completed:true,acc:1,ts:midnight-1},
+    {type:"session_end",stageId:"jissen",completed:true,ts:midnight},
+    {type:"session_end",stageId:"kyu10",completed:false,ts:midnight});
+  assert.equal(goal().stage,"kyu10");
+  const event={type:"session_end",mode:"training",purpose:"review",id:"kyu10:review:",
+    stageId:"kyu10",completed:true,acc:.75,correct:15,miss:5,ts:midnight,readings:[]};
+  c.LearningManager.applySession(save,event,today);
+  save.eventLog.push(event);
+  assert.equal(goal().id,"exam");
+  save.dan="genin";
+  assert.equal(goal().id,"jissen");
+  assert.equal(goal("2026-10-05").id,"review");
+  assert.equal(goal("2026-10-05").stage,"kyu10");
+});
+
+test("当日、入門の通常練習が完了した場合もおさらいは案内しない", () => {
+  const {context:c}=fixture(), s=c.SaveManager;
+  s.create("てすと","nyumon2");
+  const save=s.ensure();
+  save.clearedStages.push("nyumon1");
+  save.learning.reviews.nyumon1={due:s.day()};
+  save.eventLog.push({type:"session_end",stageId:"nyumon1",completed:true,acc:1,ts:c.Date.now()});
+  assert.equal(c.LearningManager.nextGoal(save,s.day()).id,"practice");
 });
 
 test("中間称号は保存済みの自力読みだけで決まり、漢字神は全語制覇のみ", () => {

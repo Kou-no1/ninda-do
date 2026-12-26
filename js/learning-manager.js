@@ -98,14 +98,27 @@ const LearningManager = globalThis.LearningManager = (function () {
   }
 
   function nextGoal(save, day) {
-    const choices = plan(save, day);
-    const review = choices.find(item => item.id === "review");
-    if (review) return {id:"review", stage:review.stage.id, label:review.stage.label+"のおさらい"};
-    const current = choices.find(item => item.id === "practice").stage;
+    const current = stage(save.unlockedStage);
+    const midnight = Date.parse(day + "T00:00:00+09:00");
+    const completed = save.eventLog.filter(event =>
+      event.type === "session_end" && event.completed && stage(event.stageId));
+    const practicedToday = completed.some(event => event.ts >= midnight && event.ts < midnight + 86400000);
+    if (!practicedToday) {
+      // 修行帳は記録のない段も扱う。里の案内だけ、期日がある段に絞ってから選ぶ。
+      const due = id => save.learning.reviews[id]?.due <= day;
+      const review = plan({
+        ...save,
+        practicedStages: save.practicedStages.filter(due),
+        clearedStages: save.clearedStages.filter(due)
+      }, day).find(item => item.id === "review");
+      if (review) return {id:"review", stage:review.stage.id, label:review.stage.label+"のおさらい"};
+    }
     if (save.dan !== "none") return {id:"jissen", label:"実戦の間"};
-    const practiced = save.practicedStages.includes(current.id);
-    return {id:practiced ? "exam" : "practice", stage:current.id,
-      label:current.label + (practiced ? "のためし" : "のれんしゅう")};
+    const last = completed.reverse().find(event => event.stageId === current.id);
+    const ready = save.practicedStages.includes(current.id) && !save.clearedStages.includes(current.id)
+      && last?.acc >= current.exam.accuracy;
+    return {id:ready ? "exam" : "practice", stage:current.id,
+      label:current.label + (ready ? "のためし" : "のれんしゅう")};
   }
 
   function plan(save, day) {
