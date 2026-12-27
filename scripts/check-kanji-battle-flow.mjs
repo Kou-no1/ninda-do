@@ -488,6 +488,25 @@ test("けいこだけで級を制覇できる。ヒントは数えず、次の�
   assert.match(w.result(),/kb-conquer/);
 });
 
+test("中間称号は境界をこえた回のみに表示し、次の目標を更新する", () => {
+  const w=world({dan:false});
+  const {SaveManager:s,KanjiBattleManager:m,KanjiBattleWords:words}=w.context;
+  s.update(save=>{save.battle.readIds=words.poolForGrades([9]).slice(0,9).map(q=>q.id);});
+  m.open();
+  assert.match(w.shown.menus.at(-1).readingGoal,/あと1語で「読みはじめ」/);
+  for(const count of [1,0]){
+    m.begin("keiko",{grades:[10]});
+    for(let i=0;i<20;i++){
+      typeWord(w);
+      if(i<19) nextWord(w);
+    }
+    w.advance(2000);
+    assert.equal((w.result().match(/称号「読みはじめ」/g)||[]).length,count);
+    m.open();
+    assert.match(w.shown.menus.at(-1).readingGoal,/読みはじめ.*読み見習い/);
+  }
+});
+
 test("八葉・虹印・漢字神は対象の全IDだけで解放", () => {
   const w=world(), {KANJI_BATTLE_DATA:d,SaveManager:s,KanjiBattleManager:m}=w.context;
   s.update(x=>{x.battle.book=d.enemies.map(e=>e.id); x.battle.wins=Object.fromEntries(d.enemies.map((e,i)=>[e.id,{count:i?10:9}]));});

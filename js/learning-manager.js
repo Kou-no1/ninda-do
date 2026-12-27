@@ -97,6 +97,30 @@ const LearningManager = globalThis.LearningManager = (function () {
     return result;
   }
 
+  function nextGoal(save, day) {
+    const current = stage(save.unlockedStage);
+    const midnight = Date.parse(day + "T00:00:00+09:00");
+    const completed = save.eventLog.filter(event =>
+      event.type === "session_end" && event.completed && stage(event.stageId));
+    const practicedToday = completed.some(event => event.ts >= midnight && event.ts < midnight + 86400000);
+    if (!practicedToday) {
+      // 修行帳は記録のない段も扱う。里の案内だけ、期日がある段に絞ってから選ぶ。
+      const due = id => save.learning.reviews[id]?.due <= day;
+      const review = plan({
+        ...save,
+        practicedStages: save.practicedStages.filter(due),
+        clearedStages: save.clearedStages.filter(due)
+      }, day).find(item => item.id === "review");
+      if (review) return {id:"review", stage:review.stage.id, label:review.stage.label+"のおさらい"};
+    }
+    if (save.dan !== "none") return {id:"jissen", label:"実戦の間"};
+    const last = completed.reverse().find(event => event.stageId === current.id);
+    const ready = save.practicedStages.includes(current.id) && !save.clearedStages.includes(current.id)
+      && last?.acc >= current.exam.accuracy;
+    return {id:ready ? "exam" : "practice", stage:current.id,
+      label:current.label + (ready ? "のためし" : "のれんしゅう")};
+  }
+
   function plan(save, day) {
     const reviews = CURRICULUM_DATA.stages.filter((item) => SaveManager.stageUnlocked(item.id, save) && (save.practicedStages.includes(item.id) || save.clearedStages.includes(item.id)));
     const due = reviews.filter((item) => !save.learning.reviews[item.id] || save.learning.reviews[item.id].due <= day)
@@ -320,5 +344,5 @@ const LearningManager = globalThis.LearningManager = (function () {
     return weak ? { text: UI_TEXT.coach.key.replace("{key}", weak[0]), stageId: id, review: true, key: weak[0] } : { text: UI_TEXT.coach.calm };
   }
 
-  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
+  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, nextGoal, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
 })();

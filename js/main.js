@@ -1,4 +1,4 @@
-const APP_VERSION = "1.25.0";
+const APP_VERSION = "1.26.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -109,7 +109,7 @@ const NindaApp = globalThis.NindaApp = (function () {
     wireNavigation();
     byId("notebookButton").textContent = UI_TEXT.learning.title;
     byId("notebookTitle").textContent = UI_TEXT.learning.title;
-    byId("todayButton").textContent = UI_TEXT.learning.today;
+    byId("todayButton").textContent = "つぎの修行";
     byId("openGarden").textContent = byId("gardenTitle").textContent = UI_TEXT.garden.title;
     byId("gardenPractice").textContent = UI_TEXT.garden.practice;
     VillageArt.markNavigation();
@@ -203,7 +203,13 @@ const NindaApp = globalThis.NindaApp = (function () {
     byId("gameSamples").addEventListener("click", GamePreview.gallery);
     byId("jissenButton").addEventListener("click", openJissenMenu);
     byId("frontierButton").addEventListener("click", () => openStageMenu(SaveManager.ensure().unlockedStage));
-    byId("todayButton").addEventListener("click", () => LearningManager.open("today"));
+    byId("todayButton").addEventListener("click", () => {
+      const goal = LearningManager.nextGoal(SaveManager.ensure(), SaveManager.day());
+      if (goal.id === "review") LearningManager.runPractice(goal.stage, "review");
+      else if (goal.id === "practice") TrainingManager.start(goal.stage);
+      else if (goal.id === "exam") ExamManager.start(goal.stage);
+      else openJissenMenu();
+    });
     byId("gardenPractice").addEventListener("click", () => {
       if (SaveManager.ensure().dan !== "none") openJissenMenu({ gardenOnly: true });
       else openStageMenu(currentStage().id, { gardenOnly: true });
@@ -383,11 +389,10 @@ const NindaApp = globalThis.NindaApp = (function () {
     byId("heroLink").textContent = battle.unlocked ? "相手をえらぶ ›" : "あそびかたを見る ›";
     const rankLabel = currentRankLabel(save);
     byId("currentRank").textContent = `${save.name} ／ ${rankLabel}`;
+    byId("todayTarget").textContent = LearningManager.nextGoal(save, SaveManager.day()).label;
     byId("nextGoal").textContent = teacherDan
       ? `先生モード: ${teacherDan.label}の実戦と三の試し`
-      : stage.id === "kyu1" && save.dan !== "none"
-      ? "実戦の修行で、疾風の術をみがこう。"
-      : `次は ${stage.label}「${stage.title}」`;
+      : save.dan !== "none" ? "疾風の術" : `いまの型　${stage.label}「${stage.title}」`;
     byId("trainingButton").innerHTML = teacherDan ? UI_TEXT.menuJissen : UI_TEXT.menuTraining;
     byId("trainingButton").setAttribute("aria-label", teacherDan ? "じっせんのま" : "しゅぎょう");
     byId("examButton").innerHTML = UI_TEXT.menuExam;
@@ -566,6 +571,7 @@ const NindaApp = globalThis.NindaApp = (function () {
           ${options.back ? `<button type="button" class="menu-back" data-menu-back>${escapeHtml(options.back.label)}</button>` : ""}
         </div>
       </div>
+      ${options.readingGoal ? `<div class="reading-goal">${escapeHtml(options.readingGoal)}</div>` : ""}
       ${options.pace ? `<fieldset class="kb-pace"><legend>まあい</legend>
         <label><input type="radio" name="battlePace" value="normal" ${options.pace === "normal" ? "checked" : ""}>ふつう</label>
         <label><input type="radio" name="battlePace" value="slow" ${options.pace === "slow" ? "checked" : ""}>ゆったり</label>

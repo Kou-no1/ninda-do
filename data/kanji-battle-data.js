@@ -38,6 +38,16 @@ const KANJI_BATTLE_DATA = globalThis.KANJI_BATTLE_DATA = {
     const rainbow = cleared.filter(e => battle.wins?.[e.id]?.count >= 10).length;
     return {outfit:cleared.length === this.enemies.length, rainbow, secret:rainbow === this.enemies.length};
   },
+  readingTitle(battle) {
+    const n = battle?.readIds?.length || 0;
+    const levels = [[10,"読みはじめ"],[50,"読み見習い"],[100,"百語読み"],[300,"三百語読み"],
+      [500,"五百語読み"],[1000,"千語読み"],[2000,"二千語読み"],[3000,"三千語読み"]];
+    const title = levels.filter(([count]) => count <= n).pop()?.[1] || "";
+    const next = levels.find(([count]) => count > n);
+    if (!next && this.mastered(battle)) return {title:"漢字神", label:"漢字神　全語制覇！"};
+    const [count, name] = next || [KanjiBattleWords.poolForGrades().length, "漢字神"];
+    return {title, label:(title || "自力で "+n+"語")+"　あと"+(count-n)+"語で「"+name+"」"};
+  },
   mastered(battle) {
     const grades = globalThis.KANJI_YOMI?.grades;
     if (!grades || !battle?.readIds?.length) return false;
