@@ -1,0 +1,32 @@
+#tomButton svg { vertical-align: middle; margin-right: 10px; }
+#tomMount, #tomControls, #S2.tom-mode :is(#trainingStats,#progressMount) { display: none; }
+#S2.tom-mode { padding-block: 4px; }
+#S2.tom-mode .play-header { padding: 5px 10px; gap: 8px; }
+#S2.tom-mode #tomControls { display: flex; gap: 8px; flex-wrap: wrap; }
+#tomControls select { font: inherit; color: var(--sumi); background: var(--paper); padding: 6px; border-radius: 4px; }
+#S2.tom-mode .dojo { min-height: 0; padding: 6px 0; gap: 5px; grid-template-columns: minmax(0,1fr); }
+#S2.tom-mode #tomMount { display: grid; justify-items: center; gap: 3px; color: var(--tsuki); }
+.tom-road { width: min(100%, 900px, 143.75vh); max-height: 23vh; border-radius: 8px; background: #11233c; color: #ffb337; }
+.tom-blue .tom-road { color: #65e7ff; }
+.tom-paper { fill: #45556b; }
+.lit .tom-paper { fill: currentColor; }
+.tom-glow, .tom-flame { opacity: 0; }
+.lit :is(.tom-glow,.tom-flame) { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-reduce-motion="true"]) .lit .tom-glow { animation: tom-light-up .42s ease-out; }
+}
+@keyframes tom-light-up { from { opacity: .2; r: 12px; } }
+#S2.tom-mode #promptKana { min-height: 52px; padding: 3px 8px; font-size: calc(min(var(--prompt-size), 44px) * var(--reading-scale,1)); }
+#S2.tom-mode #romajiGuide { min-height: 0; font-size: 22px; }
+#S2.tom-mode #guideMount { gap: 3px; }
+@media (max-height: 700px) {
+  .tom-road { width: min(100%, 100vh); }
+  #S2.tom-mode #guideMount .keyboard { padding-block: 6px; gap: 3px; }
+  #S2.tom-mode #guideMount .key { height: 32px; min-height: 0; }
+  #S2.tom-mode .hand-guide svg { max-height: 82px; }
+  #S2.tom-mode #promptKana { font-size: calc(min(var(--prompt-size), 34px) * var(--reading-scale,1)); }
+}
+@media (max-width: 759px) {
+  #S2.tom-mode #promptKana { font-size: calc(min(var(--prompt-size), 8vw) * var(--reading-scale,1)); }
+  #S2.tom-mode #tomControls { margin-inline: auto; }
+}

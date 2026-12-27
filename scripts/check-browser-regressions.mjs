@@ -147,6 +147,63 @@ try {
     await evaluate("SaveManager.setSetting('display','night');SaveManager.reset();NindaApp.showScreen('S0');");
   });
 
+  await test("tomoshibi unobstructed road, unlimited misses, guides, independent progress and teacher preview", async () => {
+    await fresh("nyumon1");
+    const resize = (width,height) => send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    await resize(1024,600);
+    await evaluate(`SaveManager.setSetting('textSize','large');SaveManager.setSetting('lineSpacing','wide');
+      SaveManager.setSetting('display','light');SaveManager.setSetting('reduceMotion',true);NindaApp.showScreen('S1');`);
+    const stable = () => evaluate("(( {keyStats,confusions,tomoshibi,...other} )=>other)(SaveManager.ensure())");
+    const before = await stable();
+    const step = async () => {
+      await keys(await evaluate("document.querySelector('#promptKana').textContent.trim().toLowerCase()"));
+      await afterItem();
+    };
+    const finish = async (n=10) => {
+      for(let i=0;i<n;i++) await step();
+      assert.equal(await evaluate("document.querySelector('#resultModalTitle').textContent"),"10こ ともった！");
+    };
+    const exists = selector => evaluate(`!!document.querySelector('${selector}')?.getClientRects().length`);
+    const again = () => clickVisible('[data-modal-action="again"]');
+    await clickVisible("#tomButton");
+    assert.equal(await evaluate("document.querySelector('#tomControls select').options.length"),4);
+    assert.ok(await evaluate("['#tomMount','#promptKana','#guideMount .keyboard','#guideMount .hand-guide'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.top>=0 && r.height>0 && r.bottom<=innerHeight})"));
+    assert.doesNotMatch(await evaluate("document.querySelector('#S2').innerText"),/残り|秒|KPM|打\/分|順位|スコア/);
+    await step();
+    await keys('z'.repeat(30));
+    await evaluate("__advance(600000)");
+    assert.equal(await evaluate("document.querySelectorAll('.tom-lamp.lit').length"),1);
+    await finish(9);
+    assert.deepEqual(await stable(),before);
+    assert.equal(await evaluate("Object.values(SaveManager.ensure().confusions).reduce((a,b)=>a+b,0)"),30);
+    assert.equal(await evaluate("Object.values(SaveManager.ensure().keyStats).reduce((a,b)=>a+b.attempts,0)"),40);
+    await again();
+    assert.ok(await exists("#guideMount .keyboard") && !await exists("#guideMount .hand-guide"));
+    await finish();
+    await again();
+    assert.ok(await exists("#tomMount.tom-blue") && !await exists("#guideMount .keyboard"));
+    await step();
+    await clickVisible("#tomControls button");
+    assert.ok(await exists("#guideMount .hand-guide") && !await exists("#tomMount.tom-blue"));
+    await finish(9);
+    assert.deepEqual(await evaluate("SaveManager.ensure().tomoshibi"),{lit:{nyumon1:3},dark:[]});
+    await again(); await finish();
+    assert.deepEqual(await evaluate("SaveManager.ensure().tomoshibi"),{lit:{nyumon1:4},dark:["nyumon1"]});
+    await again(); await step();
+    await evaluate("TrainingManager.stop(true)");
+    assert.equal(await evaluate("SaveManager.ensure().tomoshibi.lit.nyumon1"),4);
+    assert.deepEqual(await stable(),before);
+    await evaluate("SaveManager.setSetting('teacherMode',true);NindaApp.showScreen('S1')");
+    const raw = () => evaluate("localStorage.getItem('nindaDoSaveV1')");
+    const initial = await raw();
+    await clickVisible("#tomButton");
+    assert.equal(await evaluate("document.querySelector('#tomControls select').options.length"),14);
+    await finish();
+    assert.equal(await raw(),initial);
+    await resize(1366,768);
+    await evaluate("TrainingManager.stop(true);SaveManager.setSetting('teacherMode',false);SaveManager.reset();NindaApp.showScreen('S0')");
+  });
+
   await test("garden entry, grade practice, reload and read-only teacher preview stay free of speed", async () => {
     const plant = id => `#S8 #gardenMount [data-garden-plant=${id}]`;
     const garden = () => evaluate("SaveManager.ensure().garden");
@@ -1077,7 +1134,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.26.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.27.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {

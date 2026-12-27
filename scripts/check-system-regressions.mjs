@@ -35,7 +35,7 @@ test("PWA release and fixed offline list match the application, manifest and ins
   const {assets, RELEASE} = vm.runInContext("({assets, RELEASE})", ctx);
   assert.equal(RELEASE, vm.runInContext("APP_VERSION", fixture().context));
   const manifest = JSON.parse(fs.readFileSync(path.join(root,"manifest.webmanifest"),"utf8"));
-  const files = [...new Set([...scripts,"index.html","poster.html","style.css","dojo-design.css","kanji-battle.css","game-preview.css","reward-celebration.css","manifest.webmanifest","favicon.svg",
+  const files = [...new Set([...scripts,"index.html","poster.html","style.css","dojo-design.css","kanji-battle.css","game-preview.css","reward-celebration.css","tomoshibi.css","manifest.webmanifest","favicon.svg",
   "assets/enemies/kamifubuki.webp", "assets/enemies/kanji-daimaou.webp", "assets/enemies/karakuri-fude.webp",
   "assets/enemies/keiko-dummy.webp", "assets/enemies/kuro-byobu.webp", "assets/enemies/oo-suzuri.webp",
   "assets/enemies/shikkoku-tengu.webp", "assets/enemies/sumi-kozo.webp", "assets/enemies/yoto-kagura.webp",
@@ -830,6 +830,42 @@ test("中間称号は保存済みの自力読みだけで決まり、漢字神�
     assert.equal(at(n).title,title);
     last=title;
   }
+});
+
+test("tomoshibi draws 1000 learned prompts per stage including kyu2 and kyu1", () => {
+  const {context:c} = fixture();
+  assert.equal(c.CURRICULUM_DATA.stages.length, 14);
+  for (const stage of c.CURRICULUM_DATA.stages) {
+    const keys = c.LearningManager.stageSets(stage.id).keys;
+    const ref = c[stage.wordsRef];
+    const pool = stage.type === "nyumon" ? ref.sections[stage.id] : [...ref.in,...ref.words,...ref.sentences];
+    for (let i = 0; i < 100; i++) {
+      const items = c.Tomoshibi.items(stage);
+      assert.equal(items.length, 10, stage.id);
+      for (const {text} of items) {
+        assert.ok(pool.includes(text) && c.InputEngine.isTypeable(text, keys));
+        const session = c.InputEngine.start(text);
+        for (const key of c.InputEngine.preferredRomaji(text)) {
+          assert.ok(keys.has(key), stage.id + text);
+          session.handleKey(key);
+        }
+        assert.ok(session.isDone(), text);
+      }
+    }
+  }
+});
+
+test("tomoshibi backup roundtrip, old saves, invalid counts and unknown stages", () => {
+  const {context:{SaveManager:s}} = fixture();
+  s.create("しのび","kyu9");
+  const backup = JSON.parse(s.exportBackup());
+  delete backup.save.tomoshibi;
+  assert.deepEqual(plain(s.restoreBackup(JSON.stringify(backup)).tomoshibi), {lit:{},dark:[]});
+  backup.save.tomoshibi = {lit:{kyu9:3,kyu8:-2,kyu7:1.1,kyu6:"3",fake:5},dark:["fake","kyu9","kyu9","kyu8"]};
+  s.restoreBackup(JSON.stringify(backup));
+  const saved = s.exportBackup();
+  s.create("しのび","nyumon1");
+  assert.deepEqual(plain(s.restoreBackup(saved).tomoshibi), {lit:{kyu9:3},dark:["kyu9"]});
 });
 
 console.log(`OK system regressions: ${tests} tests`);

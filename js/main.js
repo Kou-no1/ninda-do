@@ -1,4 +1,4 @@
-const APP_VERSION = "1.26.0";
+const APP_VERSION = "1.27.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -180,6 +180,7 @@ const NindaApp = globalThis.NindaApp = (function () {
         }
       });
     });
+    byId("tomButton").addEventListener("click", () => Tomoshibi.start());
     byId("trainingButton").addEventListener("click", () => {
       if (SaveManager.isTeacherMode() && teacherDanTargetId) {
         openJissenMenu();
