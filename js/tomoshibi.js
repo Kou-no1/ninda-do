@@ -39,11 +39,15 @@ const Tomoshibi = globalThis.Tomoshibi = (() => {
       ${lamps}</svg>`;
   }
 
+  function guideLevel(id) {
+    const times = SaveManager.ensure().tomoshibi.lit[id] || 0;
+    return times === 0 ? 3 : times === 1 ? 2 : 0;
+  }
+
   function start(id = NindaApp.selectedStageId()) {
     if (!SaveManager.stageUnlocked(id)) return;
     const stage = TrainingManager.stageById(id);
-    const times = SaveManager.ensure().tomoshibi.lit[id] || 0;
-    const level = times === 0 ? 3 : times === 1 ? 2 : 0;
+    const level = guideLevel(id);
     TrainingManager.stop(false);
     NindaApp.showScreen("S2");
     const mount = byId("tomMount");
@@ -58,7 +62,16 @@ const Tomoshibi = globalThis.Tomoshibi = (() => {
       if (SaveManager.stageUnlocked(entry.id)) select.add(new Option(entry.label, entry.id, false, entry.id === id));
     }
     select.onchange = () => start(select.value);
-    select.onkeydown = event => { if (event.key !== "Escape") event.stopPropagation(); };
+    select.onkeydown = event => {
+      // 同じ道で閉じると change は来ない。文字はそのまま既存の打鍵処理へ渡す。
+      if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229) return;
+      if (event.key.length !== 1 || event.key === " ") return;
+      if (event.repeat || /[0-9]/.test(event.key)) {
+        event.preventDefault(); // 数字による級の先頭一致や長押しでの変更を防ぐ
+        return;
+      }
+      byId("promptKana").focus({preventScroll: true});
+    };
     let last = -1;
     TrainingManager.startRunner({
       screen: "S2", stageId: "tomoshibi", contentStageId: id, guideKeys: LearningManager.stageSets(id).keys, mode: "training",
@@ -85,9 +98,14 @@ const Tomoshibi = globalThis.Tomoshibi = (() => {
         mount.replaceChildren();
       },
       onComplete(_, run) {
+        // 保存後の段階を次の開始時と同じ関数で確認する。
+        const next = guideLevel(id);
+        const notice = SaveManager.isTeacherMode() || next === level ? ""
+          : next === 2 ? "つぎは 手の絵が きえるよ" : "つぎは 青い灯に ちょうせん";
         TrainingManager.openModal({
           title: "10こ ともった！", resultEnterDelay: 800, escapeActionId: "home",
-          bodyHtml: `<p>${stage.label}　${run.guideLevel ? "道が あかるく なったね" : "ガイドなしで 青い灯が ともったね"}</p>`,
+          bodyHtml: `<p>${stage.label}　${run.guideLevel ? "道が あかるく なったね" : "ガイドなしで 青い灯が ともったね"}</p>`
+            + (notice ? `<p>${notice}</p>` : ""),
           actions: [
             { id: "again", label: "もういちど", primary: true, run: () => start(id) },
             { id: "home", label: "さとへもどる", run: () => TrainingManager.stop(true) }
