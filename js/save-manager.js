@@ -88,6 +88,7 @@ const SaveManager = globalThis.SaveManager = (function () {
       keyStats: {},
       unitStats: {},
       confusions: {},
+      tomoshibi: { lit: {}, dark: [] },
       learning: LearningManager.emptyState(),
       game: NinjaGameManager.emptyProgress(),
       garden: { selected: "", growth: {} },
@@ -196,6 +197,11 @@ const SaveManager = globalThis.SaveManager = (function () {
     merged.nicknames = Array.isArray(merged.nicknames) ? merged.nicknames : [];
     merged.keyStats = merged.keyStats || {};
     const stageIds = CURRICULUM_DATA.stages.map((stage) => stage.id);
+    const { lit, dark } = merged.tomoshibi || {};
+    merged.tomoshibi = {
+      lit: Object.fromEntries(stageIds.filter(id => Number.isSafeInteger(lit?.[id]) && lit[id] > 0).map(id => [id, lit[id]])),
+      dark: stageIds.filter(id => Array.isArray(dark) && dark.includes(id) && Number.isSafeInteger(lit?.[id]) && lit[id] >= 3)
+    };
     const number = (value) => Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
     merged.name = sanitizeName(merged.name);
     merged.createdAt = number(merged.createdAt) || now();
@@ -356,6 +362,20 @@ const SaveManager = globalThis.SaveManager = (function () {
 
   function addSessionSummary(stageId, summary, itemCount, options) {
     return update((saveData) => {
+      // The road records typing evidence only, outside the lesson/reward pipeline.
+      if (stageId === "tomoshibi") {
+        mergeKeyStats(saveData, summary.keyStats);
+        Object.entries(summary.confusions || {}).forEach(([pair, count]) => {
+          saveData.confusions[pair] = (saveData.confusions[pair] || 0) + count;
+        });
+        const id = options?.litStage;
+        if (id && stageUnlocked(id, saveData)) {
+          const road = saveData.tomoshibi;
+          road.lit[id] = Math.min(Number.MAX_SAFE_INTEGER, (road.lit[id] || 0) + 1);
+          if (options.unguided) addUnique(road.dark, id);
+        }
+        return;
+      }
       saveData.totals.keys += summary.correct + summary.miss;
       saveData.totals.correct += summary.correct;
       saveData.totals.miss += summary.miss;

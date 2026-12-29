@@ -463,7 +463,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     }
     GuideRenderer.render(guide, {
       guideLevel: active.guideLevel,
-      expectedKeys: active.session.nextExpectedKeys(),
+      expectedKeys: active.session.nextExpectedKeys().filter(key => !active.config.guideKeys || active.config.guideKeys.has(key)),
       rescue: active.rescue,
       fingerSymbols: SaveManager.ensure().settings.fingerSymbols
     });
@@ -792,7 +792,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
   }
 
   function comboEnabled() {
-    return !!(active && active.config.trackTyping !== false && active.config.screen === "S2" && (active.mode === "training" || active.mode === "jissen"));
+    return !!(active && active.config.stageId !== "tomoshibi" && active.config.trackTyping !== false && active.config.screen === "S2" && (active.mode === "training" || active.mode === "jissen"));
   }
 
   function handleComboEvent(event) {
@@ -875,6 +875,13 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     if (goHome && globalThis.NindaApp) NindaApp.showScreen("S1");
   }
 
+  function showGuide() {
+    if (!active || active.complete) return;
+    active.guideLevel = 3;
+    byId(active.config.screen).classList.remove("shingan-mode");
+    updateUi();
+  }
+
   function setPaused(paused) {
     if (!active || active.complete || active.paused === paused) return;
     active.metrics.setPaused(paused);
@@ -919,7 +926,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
       attempts: stat.attempts - (before.unitStats[unit]?.attempts || 0), misses: stat.misses - (before.unitStats[unit]?.misses || 0)
     }])) : {};
     delta.confusions = tracked ? Object.fromEntries(Object.entries(summary.confusions || {}).map(([pair, count]) => [pair, count - (before.confusions[pair] || 0)])) : {};
-    const event = partial ? null : {
+    const event = partial || run.config.stageId === "tomoshibi" ? null : {
       id: run.config.recordId || run.config.stageId || "dan", mode: run.mode, completed: !aborted,
       correct: tracked ? summary.correct : 0, miss: tracked ? summary.miss : 0, acc: tracked ? summary.accuracy : 0, rhythm: tracked ? summary.rhythm : "—",
       maxCombo: tracked ? summary.maxCombo : 0, words: run.completedItems, keyStats: tracked ? summary.keyStats : {},
@@ -930,7 +937,9 @@ const TrainingManager = globalThis.TrainingManager = (function () {
       ...(run.mode === "jissen" ? { kpm: summary.kpm } : {})
     };
     SaveManager.addSessionSummary(run.config.stageId, delta, run.completedItems - before.words,
-      { partial: partial || aborted, event, growsGarden: run.config.growsGarden === true });
+      { partial: partial || aborted, event,
+        litStage: !partial && !aborted && run.completedItems === run.items.length ? run.config.contentStageId : null,
+        unguided: run.guideLevel === 0, growsGarden: run.config.growsGarden === true });
     if (event?.gardenGrowth) run.gardenGrowth = event.gardenGrowth;
     run.persisted = { correct: summary.correct, miss: summary.miss, words: run.completedItems, keyStats: summary.keyStats, unitStats: summary.unitStats, confusions: summary.confusions };
     if (!partial) SaveManager.flush();
@@ -959,7 +968,7 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     start,
     startRunner,
     stop,
-    setPaused,
+    setPaused, showGuide,
     finish,
     isActive,
     hasSession: () => !!active,

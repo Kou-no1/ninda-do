@@ -147,6 +147,108 @@ try {
     await evaluate("SaveManager.setSetting('display','night');SaveManager.reset();NindaApp.showScreen('S0');");
   });
 
+  await test("tomoshibi and next goal fit the village at 1024x600 without scrolling", async () => {
+    await send("Emulation.setDeviceMetricsOverride",{width:1024,height:600,deviceScaleFactor:1,mobile:false});
+    await fresh("nyumon1");
+    for (const [size,spacing] of [["normal","normal"],["large","wide"]]) {
+      await evaluate(`SaveManager.setSetting("textSize","${size}");SaveManager.setSetting("lineSpacing","${spacing}");
+        NindaApp.showScreen("S1");window.scrollTo(0,0);`);
+      assert.ok(await evaluate(`scrollY===0 && ["todayButton","todayTarget","tomButton","trainingButton","examButton"].every(id=>{
+        const el=document.getElementById(id),r=el.getBoundingClientRect();
+        return r.height>0 && r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth
+          && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      })`), size);
+    }
+  });
+
+  await test("tomoshibi accepts the first physical key with the road selector focused", async () => {
+    await fresh("kyu1");
+    await evaluate("Tomoshibi.start('nyumon1')");
+    await afterItem();
+    await evaluate("document.querySelector('#tomControls select').focus()");
+    const type = async key => {
+      const code = key === "1" ? "Digit1" : "Key" + key.toUpperCase();
+      const windowsVirtualKeyCode = key.toUpperCase().charCodeAt(0);
+      await send("Input.dispatchKeyEvent",{type:"keyDown",key,code,windowsVirtualKeyCode,text:key});
+      await send("Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode});
+    };
+    await type("1");
+    assert.ok(await evaluate("document.activeElement.matches('#tomControls select') && document.activeElement.value==='nyumon1'"));
+    await type(await evaluate("document.querySelector('#promptKana').textContent.trim().toLowerCase()"));
+    await afterItem();
+    assert.equal(await evaluate("document.querySelectorAll('.tom-lamp.lit').length"),1);
+    assert.equal(await evaluate("document.querySelector('#tomControls select').value"),"nyumon1");
+    await evaluate("TrainingManager.stop(true)");
+  });
+
+  await test("tomoshibi unobstructed road, unlimited misses, guides, independent progress and teacher preview", async () => {
+    await fresh("nyumon1");
+    const resize = (width,height) => send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+    await resize(1024,600);
+    await evaluate(`SaveManager.setSetting('textSize','large');SaveManager.setSetting('lineSpacing','wide');
+      SaveManager.setSetting('display','light');SaveManager.setSetting('reduceMotion',true);NindaApp.showScreen('S1');`);
+    const stable = () => evaluate("(( {keyStats,confusions,tomoshibi,...other} )=>other)(SaveManager.ensure())");
+    const before = await stable();
+    const step = async () => {
+      await keys(await evaluate("document.querySelector('#promptKana').textContent.trim().toLowerCase()"));
+      await afterItem();
+    };
+    const finish = async (n=10) => {
+      for(let i=0;i<n;i++) await step();
+      assert.equal(await evaluate("document.querySelector('#resultModalTitle').textContent"),"10こ ともった！");
+    };
+    const exists = selector => evaluate(`!!document.querySelector('${selector}')?.getClientRects().length`);
+    const again = () => clickVisible('[data-modal-action="again"]');
+    await clickVisible("#tomButton");
+    assert.equal(await evaluate("document.querySelector('#tomControls select').options.length"),4);
+    assert.ok(await evaluate("['#tomMount','#promptKana','#guideMount .keyboard','#guideMount .hand-guide'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.top>=0 && r.height>0 && r.bottom<=innerHeight})"));
+    assert.doesNotMatch(await evaluate("document.querySelector('#S2').innerText"),/残り|秒|KPM|打\/分|順位|スコア/);
+    await step();
+    await keys('z'.repeat(30));
+    await evaluate("__advance(600000)");
+    assert.equal(await evaluate("document.querySelectorAll('.tom-lamp.lit').length"),1);
+    const result = () => evaluate("document.querySelector('#resultModalMount').innerText");
+    await finish(9);
+    assert.match(await result(), /つぎは 手の絵が きえるよ/);
+    assert.deepEqual(await stable(),before);
+    assert.equal(await evaluate("Object.values(SaveManager.ensure().confusions).reduce((a,b)=>a+b,0)"),30);
+    assert.equal(await evaluate("Object.values(SaveManager.ensure().keyStats).reduce((a,b)=>a+b.attempts,0)"),40);
+    await again();
+    assert.ok(await exists("#guideMount .keyboard") && !await exists("#guideMount .hand-guide"));
+    await finish();
+    assert.match(await result(), /つぎは 青い灯に ちょうせん/);
+    await again();
+    assert.ok(await exists("#tomMount.tom-blue") && !await exists("#guideMount .keyboard"));
+    await step();
+    await clickVisible("#tomControls button");
+    assert.ok(await exists("#guideMount .hand-guide") && !await exists("#tomMount.tom-blue"));
+    await finish(9);
+    assert.doesNotMatch(await result(), /つぎは/);
+    assert.deepEqual(await evaluate("SaveManager.ensure().tomoshibi"),{lit:{nyumon1:3},dark:[]});
+    await again(); await finish();
+    assert.deepEqual(await evaluate("SaveManager.ensure().tomoshibi"),{lit:{nyumon1:4},dark:["nyumon1"]});
+    await again(); await step();
+    await evaluate("TrainingManager.stop(true)");
+    assert.equal(await evaluate("SaveManager.ensure().tomoshibi.lit.nyumon1"),4);
+    assert.deepEqual(await stable(),before);
+    await evaluate("SaveManager.setSetting('teacherMode',true);NindaApp.showScreen('S1')");
+    const raw = () => evaluate("localStorage.getItem('nindaDoSaveV1')");
+    const initial = await raw();
+    await clickVisible("#tomButton");
+    assert.equal(await evaluate("document.querySelector('#tomControls select').options.length"),14);
+    await finish();
+    assert.doesNotMatch(await result(), /つぎは/);
+    // 先生が未完走の道を試しても、次回のガイド段階は変わらない。
+    await evaluate("Tomoshibi.start('nyumon2')");
+    await finish();
+    assert.doesNotMatch(await result(), /つぎは/);
+    await again();
+    assert.ok(await exists("#guideMount .hand-guide"));
+    assert.equal(await raw(),initial);
+    await resize(1366,768);
+    await evaluate("TrainingManager.stop(true);SaveManager.setSetting('teacherMode',false);SaveManager.reset();NindaApp.showScreen('S0')");
+  });
+
   await test("garden entry, grade practice, reload and read-only teacher preview stay free of speed", async () => {
     const plant = id => `#S8 #gardenMount [data-garden-plant=${id}]`;
     const garden = () => evaluate("SaveManager.ensure().garden");
@@ -1077,7 +1179,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.26.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.27.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {
