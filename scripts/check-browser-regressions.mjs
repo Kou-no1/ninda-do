@@ -629,6 +629,13 @@ try {
     await screenshot("long-ruby-1024.png");
   });
 
+  await test("license names saved mix records without confusing the dan trial", async () => {
+    await fresh("kyu9");
+    await evaluate(`SaveManager.update(s=>s.eventLog.push({type:"session_end",completed:true,stageId:"mix",id:"kyu9:mix:",ts:Date.now()}));
+      NindaApp.showScreen("S5")`);
+    assert.equal(await evaluate("document.querySelector('#licenseMount .growth-records tbody td:nth-child(2)').textContent"),"きょうのまぜ修行");
+  });
+
   await test("mixed practice completes ten prompts without moving review dates or writing in teacher mode", async () => {
     await fresh("nyumon1");
     await evaluate(`SaveManager.update(s=>{s.learning.reviews.nyumon1={due:SaveManager.day(),step:1,last:"2025-01-01"};
@@ -651,7 +658,11 @@ try {
       assert.deepEqual(await reviews(),before);
       assert.deepEqual(await evaluate("SaveManager.ensure().practicedStages"),[]);
       if (teacher) assert.equal(await raw(),initial);
-      else assert.equal(await evaluate("SaveManager.ensure().eventLog.at(-1).purpose"),"mix");
+      else {
+        assert.equal(await evaluate("SaveManager.ensure().eventLog.at(-1).purpose"),"mix");
+        assert.equal(await evaluate("SaveManager.ensure().learning.counters.practice"),1);
+        assert.equal(await evaluate("SaveManager.ensure().learning.counters.review"),0);
+      }
       await clickVisible("[data-modal-action=notebook]");
     }
     await evaluate("SaveManager.setSetting('teacherMode',false);NindaApp.showScreen('S1')");

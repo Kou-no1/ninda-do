@@ -37,14 +37,16 @@ const LearningManager = globalThis.LearningManager = (function () {
     if (!event.completed || event.correct + event.miss === 0) return;
     const state = save.learning;
     const learned = stage(event.stageId);
-    if (event.mode === "training" && learned && event.acc >= LEARNING_DATA.review.accuracy) {
-      const before = state.reviews[learned.id];
-      const step = before ? Math.min(before.step + (event.purpose === "review" && before.last !== day ? 1 : 0), LEARNING_DATA.review.intervals.length - 1) : 0;
-      const due = new Date(`${day}T00:00:00Z`);
-      due.setUTCDate(due.getUTCDate() + LEARNING_DATA.review.intervals[step]);
-      if (event.purpose !== "mini") state.reviews[learned.id] = { step, due: due.toISOString().slice(0, 10), last: day };
+    if (event.mode === "training" && (learned || event.stageId === "mix") && event.acc >= LEARNING_DATA.review.accuracy) {
+      if (learned && event.purpose !== "mini") {
+        const before = state.reviews[learned.id];
+        const step = before ? Math.min(before.step + (event.purpose === "review" && before.last !== day ? 1 : 0), LEARNING_DATA.review.intervals.length - 1) : 0;
+        const due = new Date(`${day}T00:00:00Z`);
+        due.setUTCDate(due.getUTCDate() + LEARNING_DATA.review.intervals[step]);
+        state.reviews[learned.id] = { step, due: due.toISOString().slice(0, 10), last: day };
+      }
       state.counters.practice += 1;
-      if (event.purpose === "review") state.counters.review += 1;
+      if (learned && event.purpose === "review") state.counters.review += 1;
       if (["静", "不動"].includes(event.rhythm)) state.counters.calm += 1;
     }
     (event.readings || []).forEach((kana) => { if (!state.readings.includes(kana)) state.readings.push(kana); });
@@ -173,20 +175,34 @@ const LearningManager = globalThis.LearningManager = (function () {
       return pools.get(target.id);
     }
 
-    const current = poolFor(stage(id));
+    const target = stage(id);
+    const track = CURRICULUM_DATA.stages.filter(entry => entry.type === target.type);
+    const learned = track.slice(0, track.indexOf(target) + 1);
+    const current = poolFor(target);
     const items = [];
-    function choose(pool) {
-      const unused = pool.filter(item => !items.some(previous => previous.text === item.text));
-      return TrainingManager.sample(unused.length ? unused : pool, 1)[0];
+    const counts = new Map();
+    function add(pool, sourceType, reviewId) {
+      const available = pool.filter(item => (counts.get(item.text) || 0) < 2);
+      if (!available.length) return false;
+      const unused = available.filter(item => !counts.has(item.text));
+      const [prompt] = TrainingManager.sample(unused.length ? unused : available, 1);
+      counts.set(prompt.text, (counts.get(prompt.text) || 0) + 1);
+      items.push({ ...prompt, sourceType, ...(reviewId ? { reviewId } : {}) });
+      return true;
     }
-    // 上位から順に割り当て、候補が少ないときは同じキーもくり返す。
+
+    // 表示するローマ字に対象キーがあるお題を優先。候補が尽きたら前の段へ。
     const weak = MetricsEngine.weakKeys(save.keyStats, Object.keys(save.keyStats).length)
       .filter(item => keys.has(item.key)).slice(0, 4);
+    const candidates = new Map();
     for (let i = 0; weak.length && i < 4; i++) {
       const key = weak[i % weak.length].key;
-      const matches = current.filter(item => InputEngine.preferredRomaji(item.text).includes(key));
-      const prompt = choose(matches);
-      items.push({ ...(prompt || { text: key, kind: "letter" }), sourceType: "weak" });
+      if (!candidates.has(key)) {
+        const matches = item => InputEngine.preferredRomaji(item.text).includes(key);
+        const local = current.filter(matches);
+        candidates.set(key, local.length ? local : learned.slice(0, -1).flatMap(poolFor).filter(matches));
+      }
+      add(candidates.get(key), "weak");
     }
 
     const threshold = LEARNING_DATA.drills.find(drill => drill.id === "pair").minMisses;
@@ -194,24 +210,35 @@ const LearningManager = globalThis.LearningManager = (function () {
       .filter(([pair, n]) => n >= threshold && pair[0] !== pair[2] && keys.has(pair[0]) && keys.has(pair[2])
         && /^[a-z.,-]>[a-z.,-]$/.test(pair))
       .sort((a, b) => b[1] - a[1]);
-    if (pairs.length) {
-      for (const [pair] of pairs.slice(0, 2)) {
-        const prompts = drillItems(id, "pair", save, pair).slice(0, pairs.length === 1 ? 2 : 1);
-        items.push(...prompts.map(item => ({ ...item, sourceType: "pair" })));
-      }
+    for (let i = 0; pairs.length && i < 2; i++) {
+      add(drillItems(id, "pair", save, pairs[i % pairs.length][0]), "pair");
     }
 
     const reviews = save.learning.reviews;
-    const due = CURRICULUM_DATA.stages.filter(target => reviews[target.id]?.due <= day
-        && SaveManager.stageUnlocked(target.id, save) && poolFor(target).length)
+    const due = learned.filter(entry => reviews[entry.id]?.due <= day
+        && SaveManager.stageUnlocked(entry.id, save) && poolFor(entry).length)
       .sort((a, b) => reviews[a.id].due.localeCompare(reviews[b.id].due));
     for (let i = 0; due.length && i < 4; i++) {
-      const target = due[i % due.length];
-      const prompt = choose(poolFor(target));
-      items.push({ ...prompt, sourceType: "due", reviewId: target.id });
+      const entry = due[i % due.length];
+      add(poolFor(entry), "due", entry.id);
     }
-    while (items.length < mixCount) items.push({ ...choose(current), sourceType: "current" });
-    return TrainingManager.sample(items, mixCount);
+    while (items.length < mixCount) {
+      if (!add(current, "current")) break;
+    }
+
+    // 先に異なるお題を並べ、2回目は同じ文字列の隣を避けて差し込む。
+    const result = [];
+    const repeats = [];
+    for (const item of TrainingManager.sample(items, items.length)) {
+      if (result.some(other => other.text === item.text)) repeats.push(item);
+      else result.push(item);
+    }
+    for (const item of repeats) {
+      const slots = Array.from({ length: result.length + 1 }, (_, i) => i)
+        .filter(i => result[i-1]?.text !== item.text && result[i]?.text !== item.text);
+      result.splice(TrainingManager.sample(slots, 1)[0], 0, item);
+    }
+    return result;
   }
 
   function runPractice(id, purpose, drillId, focus) {

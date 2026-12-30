@@ -898,6 +898,73 @@ test("mix selects 4 weak, 2 confused and 4 due, without consuming a review", () 
   assert.deepEqual(plain(s),before);
 });
 
+function checkMixOrder(items) {
+  assert.equal(items.length,10);
+  const counts = new Map();
+  items.forEach(({text}, i) => {
+    assert.notEqual(text,items[i-1]?.text);
+    counts.set(text,(counts.get(text)||0)+1);
+    assert.ok(counts.get(text)<=2,text);
+  });
+}
+
+test("mix draws earlier f and j prompts, caps single letters and fills the rest", () => {
+  const {context:c} = fixture();
+  for (const [id,key] of [["kyu2","f"],["kyu1","j"],["nyumon3","f"]]) {
+    const s = c.SaveManager.create("しのび",id);
+    s.keyStats = {[key]:{attempts:20,misses:10}};
+    for (let i=0;i<100;i++) {
+      const items = c.LearningManager.mixItems(id,s,"2026-10-03");
+      checkMixOrder(items);
+      const weak = items.filter(item=>item.sourceType==="weak");
+      if (id==="nyumon3") {
+        assert.equal(weak.length,2);
+        assert.ok(weak.every(item=>item.text==="f"));
+        assert.equal(items.filter(item=>item.sourceType==="current").length,8);
+      } else {
+        assert.equal(weak.length,4);
+        assert.equal(new Set(weak.map(item=>item.text)).size,4);
+        assert.ok(weak.every(item=>item.text.length>1 && c.InputEngine.preferredRomaji(item.text).includes(key)));
+      }
+    }
+  }
+});
+
+test("mix due slots stay on the current track even with overdue introductory stages", () => {
+  const {context:c} = fixture();
+  for (const [id,source] of [["kyu9","kyu10"],["nyumon3","nyumon1"]]) {
+    const s = c.SaveManager.create("しのび",id);
+    s.learning.reviews = {nyumon1:{due:"2026-09-01"},kyu10:{due:"2026-10-03"}};
+    const draw = () => c.LearningManager.mixItems(id,s,"2026-10-03").filter(x=>x.sourceType==="due");
+    assert.deepEqual(plain(draw().map(x=>x.reviewId)),Array(4).fill(source));
+    delete s.learning.reviews[source];
+    assert.equal(draw().length,0);
+  }
+});
+
+test("mix counts accurate practice and calm rhythm only, preserving review and exam eligibility", () => {
+  const {context:c} = fixture();
+  const s = c.SaveManager.create("しのび","kyu9");
+  s.learning.reviews.kyu9 = {due:"2026-10-03",last:"2026-10-02",step:1};
+  const before = plain(s.learning.reviews);
+  const run = (acc,rhythm,completed=true) => c.LearningManager.applySession(s,{
+    stageId:"mix",purpose:"mix",mode:"training",correct:90,miss:10,acc,rhythm,completed
+  },"2026-10-03");
+  const counters = s.learning.counters;
+  run(.89,"静"); run(1,"不動",false);
+  assert.equal(counters.practice,0);
+  run(.90,"静");
+  assert.equal(counters.practice,1);
+  assert.equal(counters.calm,1);
+  run(1,"不動"); run(1,"並");
+  assert.equal(counters.practice,3);
+  assert.equal(counters.calm,2);
+  assert.equal(counters.review,0);
+  assert.deepEqual(plain(s.learning.reviews),before);
+  assert.deepEqual(plain(s.practicedStages),[]);
+  assert.equal(c.LearningManager.nextGoal(s,"2026-10-03").id,"practice");
+});
+
 test("mix samples 1000 ten-prompt sets at every stage with learned keys only", () => {
   const {context:c} = fixture();
   for (const stage of c.CURRICULUM_DATA.stages) {
@@ -908,7 +975,7 @@ test("mix samples 1000 ten-prompt sets at every stage with learned keys only", (
     s.learning.reviews[stage.id] = {due:"2026-10-03"};
     for (let i=0;i<1000;i++) {
       const items = c.LearningManager.mixItems(stage.id,s,"2026-10-03");
-      assert.equal(items.length,10);
+      checkMixOrder(items);
       for (const item of items) {
         assert.ok(item.text && c.InputEngine.isTypeable(item.text,keys), stage.id);
         assert.ok([...c.InputEngine.preferredRomaji(item.text)].every(k=>keys.has(k)),item.text);
