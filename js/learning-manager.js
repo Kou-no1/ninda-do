@@ -37,14 +37,16 @@ const LearningManager = globalThis.LearningManager = (function () {
     if (!event.completed || event.correct + event.miss === 0) return;
     const state = save.learning;
     const learned = stage(event.stageId);
-    if (event.mode === "training" && learned && event.acc >= LEARNING_DATA.review.accuracy) {
-      const before = state.reviews[learned.id];
-      const step = before ? Math.min(before.step + (event.purpose === "review" && before.last !== day ? 1 : 0), LEARNING_DATA.review.intervals.length - 1) : 0;
-      const due = new Date(`${day}T00:00:00Z`);
-      due.setUTCDate(due.getUTCDate() + LEARNING_DATA.review.intervals[step]);
-      if (event.purpose !== "mini") state.reviews[learned.id] = { step, due: due.toISOString().slice(0, 10), last: day };
+    if (event.mode === "training" && (learned || event.stageId === "mix") && event.acc >= LEARNING_DATA.review.accuracy) {
+      if (learned && event.purpose !== "mini") {
+        const before = state.reviews[learned.id];
+        const step = before ? Math.min(before.step + (event.purpose === "review" && before.last !== day ? 1 : 0), LEARNING_DATA.review.intervals.length - 1) : 0;
+        const due = new Date(`${day}T00:00:00Z`);
+        due.setUTCDate(due.getUTCDate() + LEARNING_DATA.review.intervals[step]);
+        state.reviews[learned.id] = { step, due: due.toISOString().slice(0, 10), last: day };
+      }
       state.counters.practice += 1;
-      if (event.purpose === "review") state.counters.review += 1;
+      if (learned && event.purpose === "review") state.counters.review += 1;
       if (["静", "不動"].includes(event.rhythm)) state.counters.calm += 1;
     }
     (event.readings || []).forEach((kana) => { if (!state.readings.includes(kana)) state.readings.push(kana); });
@@ -121,12 +123,15 @@ const LearningManager = globalThis.LearningManager = (function () {
       label:current.label + (ready ? "のためし" : "のれんしゅう")};
   }
 
+  const mixCount = 10;
+
   function plan(save, day) {
     const reviews = CURRICULUM_DATA.stages.filter((item) => SaveManager.stageUnlocked(item.id, save) && (save.practicedStages.includes(item.id) || save.clearedStages.includes(item.id)));
     const due = reviews.filter((item) => !save.learning.reviews[item.id] || save.learning.reviews[item.id].due <= day)
       .sort((a, b) => (save.learning.reviews[a.id]?.due || "") .localeCompare(save.learning.reviews[b.id]?.due || ""))[0];
     const current = stage(save.unlockedStage);
-    return [due && { id: "review", stage: due, purpose: "review" }, { id: "practice", stage: current, purpose: "practice" }, { id: "mini", stage: current, purpose: "mini" }].filter(Boolean);
+    return [due && { id: "review", stage: due, purpose: "review" }, { id: "practice", stage: current, purpose: "practice" },
+      { id: "mix", stage: current, purpose: "mix" }, { id: "mini", stage: current, purpose: "mini" }].filter(Boolean);
   }
 
   function wordPool(id) {
@@ -157,21 +162,105 @@ const LearningManager = globalThis.LearningManager = (function () {
     return TrainingManager.sample(pool, drill.count);
   }
 
+  function mixItems(id, save, day) {
+    const keys = stageSets(id).keys;
+    const pools = new Map();
+    function poolFor(target) {
+      if (!pools.has(target.id)) {
+        const { pool, kind } = TrainingManager.reviewPool(target, keys);
+        pools.set(target.id, pool.filter(text =>
+          [...InputEngine.preferredRomaji(text)].every(key => keys.has(key))
+        ).map(text => ({ text, kind })));
+      }
+      return pools.get(target.id);
+    }
+
+    const target = stage(id);
+    const track = CURRICULUM_DATA.stages.filter(entry => entry.type === target.type);
+    const learned = track.slice(0, track.indexOf(target) + 1);
+    const current = poolFor(target);
+    const items = [];
+    const counts = new Map();
+    function add(pool, sourceType, reviewId) {
+      const available = pool.filter(item => (counts.get(item.text) || 0) < 2);
+      if (!available.length) return false;
+      const unused = available.filter(item => !counts.has(item.text));
+      const [prompt] = TrainingManager.sample(unused.length ? unused : available, 1);
+      counts.set(prompt.text, (counts.get(prompt.text) || 0) + 1);
+      items.push({ ...prompt, sourceType, ...(reviewId ? { reviewId } : {}) });
+      return true;
+    }
+
+    // 表示するローマ字に対象キーがあるお題を優先。候補が尽きたら前の段へ。
+    const weak = MetricsEngine.weakKeys(save.keyStats, Object.keys(save.keyStats).length)
+      .filter(item => keys.has(item.key)).slice(0, 4);
+    const candidates = new Map();
+    for (let i = 0; weak.length && i < 4; i++) {
+      const key = weak[i % weak.length].key;
+      if (!candidates.has(key)) {
+        const matches = item => InputEngine.preferredRomaji(item.text).includes(key);
+        const local = current.filter(matches);
+        candidates.set(key, local.length ? local : learned.slice(0, -1).flatMap(poolFor).filter(matches));
+      }
+      add(candidates.get(key), "weak");
+    }
+
+    const threshold = LEARNING_DATA.drills.find(drill => drill.id === "pair").minMisses;
+    const pairs = Object.entries(save.confusions)
+      .filter(([pair, n]) => n >= threshold && pair[0] !== pair[2] && keys.has(pair[0]) && keys.has(pair[2])
+        && /^[a-z.,-]>[a-z.,-]$/.test(pair))
+      .sort((a, b) => b[1] - a[1]);
+    for (let i = 0; pairs.length && i < 2; i++) {
+      add(drillItems(id, "pair", save, pairs[i % pairs.length][0]), "pair");
+    }
+
+    const reviews = save.learning.reviews;
+    const due = learned.filter(entry => reviews[entry.id]?.due <= day
+        && SaveManager.stageUnlocked(entry.id, save) && poolFor(entry).length)
+      .sort((a, b) => reviews[a.id].due.localeCompare(reviews[b.id].due));
+    for (let i = 0; due.length && i < 4; i++) {
+      const entry = due[i % due.length];
+      add(poolFor(entry), "due", entry.id);
+    }
+    while (items.length < mixCount) {
+      if (!add(current, "current")) break;
+    }
+
+    // 先に異なるお題を並べ、2回目は同じ文字列の隣を避けて差し込む。
+    const result = [];
+    const repeats = [];
+    for (const item of TrainingManager.sample(items, items.length)) {
+      if (result.some(other => other.text === item.text)) repeats.push(item);
+      else result.push(item);
+    }
+    for (const item of repeats) {
+      const slots = Array.from({ length: result.length + 1 }, (_, i) => i)
+        .filter(i => result[i-1]?.text !== item.text && result[i]?.text !== item.text);
+      result.splice(TrainingManager.sample(slots, 1)[0], 0, item);
+    }
+    return result;
+  }
+
   function runPractice(id, purpose, drillId, focus) {
     const target = stage(id);
     if (!target || !SaveManager.stageUnlocked(id)) return;
     let items;
-    if (purpose === "mini") items = drillItems(id, drillId, SaveManager.ensure(), focus && focus.pair);
+    const mix = purpose === "mix";
+    if (mix) items = mixItems(id, SaveManager.ensure(), SaveManager.day());
+    else if (purpose === "mini") items = drillItems(id, drillId, SaveManager.ensure(), focus && focus.pair);
     else if (target.type === "nyumon") {
       const letters = focus && focus.key && stageSets(id).keys.has(focus.key) ? [focus.key] : NYUMON_WORDS.sections[id];
       items = TrainingManager.sample(letters, LEARNING_DATA.review.count).map((text) => ({ text, kind: "letter" }));
     }
     else items = TrainingManager.buildReviewItems(target, focus && focus.key ? [focus.key] : null).slice(0, LEARNING_DATA.review.count);
     if (!items.length) return;
-    const label = purpose === "mini" ? LEARNING_DATA.drills.find((item) => item.id === drillId).label : purpose === "practice" ? UI_TEXT.learning.planNames.practice : UI_TEXT.learning.review;
+    const label = mix ? UI_TEXT.learning.planNames.mix : purpose === "mini" ? LEARNING_DATA.drills.find((item) => item.id === drillId).label : purpose === "practice" ? UI_TEXT.learning.planNames.practice : UI_TEXT.learning.review;
     NindaApp.closeMenuModal(false);
     NindaApp.showScreen("S2");
-    TrainingManager.startRunner({ screen: "S2", stageId: id, recordId: `${id}:${purpose}:${drillId || ""}`, title: `${target.label} ${label}`, items,
+    TrainingManager.startRunner({ screen: "S2",
+      // 複数の段を混ぜるため、通常の型の練習・復習としては記録しない。
+      stageId: mix ? "mix" : id, contentStageId: id, guideKeys: mix ? stageSets(id).keys : undefined,
+      recordId: `${id}:${purpose}:${drillId || ""}`, title: `${target.label} ${label}`, items,
       guideLevel: target.guideLevelTraining, mode: "training", purpose, retry() { runPractice(id, purpose, drillId, focus); },
       onComplete(summary) { AchievementManager.checkSession(summary); },
       resultContextAction: { id: "notebook", label: UI_TEXT.learning.back, run() { TrainingManager.stop(false); open("today"); } } });
@@ -208,7 +297,7 @@ const LearningManager = globalThis.LearningManager = (function () {
 
   function renderToday(mount, save) {
     const choices = plan(save, SaveManager.day());
-    mount.innerHTML = `<h2>${UI_TEXT.learning.today}</h2><div class="learning-list">${choices.map((item) => `<button type="button" class="learning-item" data-plan="${item.id}"><span class="learning-icon">${SVG_ICONS.scroll("stage")}</span><span><strong>${UI_TEXT.learning.planNames[item.id]}</strong><span>${esc(item.stage.label)} ${esc(item.stage.title)}</span><small>${item.id === "mini" ? UI_TEXT.learning.chooseDrill : `${LEARNING_DATA.review.count}${UI_TEXT.learning.questions}`}</small></span></button>`).join("")}</div>
+    mount.innerHTML = `<h2>${UI_TEXT.learning.today}</h2><div class="learning-list">${choices.map((item) => `<button type="button" class="learning-item" data-plan="${item.id}"><span class="learning-icon">${SVG_ICONS.scroll("stage")}</span><span><strong>${UI_TEXT.learning.planNames[item.id]}</strong><span>${esc(item.stage.label)} ${esc(item.stage.title)}</span><small>${item.id === "mix" ? `${UI_TEXT.learning.mixHint}　${mixCount}${UI_TEXT.learning.questions}` : item.id === "mini" ? UI_TEXT.learning.chooseDrill : `${LEARNING_DATA.review.count}${UI_TEXT.learning.questions}`}</small></span></button>`).join("")}</div>
       <p class="learning-note">${UI_TEXT.learning.noPenalty}</p>`;
     mount.querySelectorAll("[data-plan]").forEach((button) => button.addEventListener("click", () => {
       const choice = choices.find((item) => item.id === button.dataset.plan);
@@ -344,5 +433,5 @@ const LearningManager = globalThis.LearningManager = (function () {
     return weak ? { text: UI_TEXT.coach.key.replace("{key}", weak[0]), stageId: id, review: true, key: weak[0] } : { text: UI_TEXT.coach.calm };
   }
 
-  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, nextGoal, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
+  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, nextGoal, mixItems, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
 })();

@@ -224,7 +224,8 @@ const CollectionRenderer = globalThis.CollectionRenderer = (function () {
           const literatureId = entry.purpose === "literature" ? String(entry.id || "").split(":")[1] : "";
           const literature = LiteratureManager.works().find((item) => item.id === literatureId) || LITERATURE_DATA.courses.find((item) => item.id === literatureId);
           const isBattle = entry.stageId === "battle";
-          const label = isBattle ? KANJI_BATTLE_DATA.text.growth : stage ? stage.label : delivery ? `${GAME_DATA.label} ${delivery.label}` : literature ? literature.title || literature.label : entry.lessonId ? UI_TEXT.learning.lessons : course ? course.label : entry.id && entry.id.includes(":") ? "三の試し" : "実戦";
+          const label = entry.stageId === "mix" ? UI_TEXT.learning.planNames.mix
+            : isBattle ? KANJI_BATTLE_DATA.text.growth : stage ? stage.label : delivery ? `${GAME_DATA.label} ${delivery.label}` : literature ? literature.title || literature.label : entry.lessonId ? UI_TEXT.learning.lessons : course ? course.label : entry.id && entry.id.includes(":") ? "三の試し" : "実戦";
           return `<tr><td>${escapeHtml(new Date(entry.ts).toLocaleDateString("ja-JP"))}</td><td>${escapeHtml(label)}</td><td>${isBattle ? "—" : `${Math.round((entry.acc || 0) * 100)}%`}</td><td>${escapeHtml(entry.rhythm || "—")}</td><td>${numberText(entry.maxCombo)}</td></tr>`;
         }).join("")}</tbody></table></div>` : `<p>${escapeHtml(text.empty)}</p>`}</section>`;
   }

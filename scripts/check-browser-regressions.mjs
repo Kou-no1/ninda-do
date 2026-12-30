@@ -629,6 +629,45 @@ try {
     await screenshot("long-ruby-1024.png");
   });
 
+  await test("license names saved mix records without confusing the dan trial", async () => {
+    await fresh("kyu9");
+    await evaluate(`SaveManager.update(s=>s.eventLog.push({type:"session_end",completed:true,stageId:"mix",id:"kyu9:mix:",ts:Date.now()}));
+      NindaApp.showScreen("S5")`);
+    assert.equal(await evaluate("document.querySelector('#licenseMount .growth-records tbody td:nth-child(2)').textContent"),"きょうのまぜ修行");
+  });
+
+  await test("mixed practice completes ten prompts without moving review dates or writing in teacher mode", async () => {
+    await fresh("nyumon1");
+    await evaluate(`SaveManager.update(s=>{s.learning.reviews.nyumon1={due:SaveManager.day(),step:1,last:"2025-01-01"};
+      s.keyStats.f={attempts:10,misses:3,sumLatency:0,recent:[]};s.confusions["a>s"]=2;})`);
+    const reviews = () => evaluate("SaveManager.ensure().learning.reviews");
+    const before = await reviews();
+    for (const teacher of [false,true]) {
+      await evaluate(`SaveManager.setSetting("teacherMode",${teacher});LearningManager.open("today")`);
+      const raw = () => evaluate("localStorage.getItem('nindaDoSaveV1')");
+      const initial = await raw();
+      assert.match(await evaluate("document.querySelector('[data-plan=mix]').textContent"),/きょうのまぜ修行.*ここを もういちど.*10問/);
+      await clickVisible("[data-plan=mix]");
+      for(let i=0;i<10;i++) {
+        assert.ok(await evaluate("!!document.querySelector('#guideMount .hand-guide') && resultOverlay.hidden"));
+        await keys(await evaluate("promptKana.textContent.trim().toLowerCase()"));
+        await afterItem();
+      }
+      assert.match(await evaluate("resultModalMount.innerText"),/10問/);
+      assert.doesNotMatch(await evaluate("trainingStats.innerText+resultModalMount.innerText"),/KPM|打\s*\/分/);
+      assert.deepEqual(await reviews(),before);
+      assert.deepEqual(await evaluate("SaveManager.ensure().practicedStages"),[]);
+      if (teacher) assert.equal(await raw(),initial);
+      else {
+        assert.equal(await evaluate("SaveManager.ensure().eventLog.at(-1).purpose"),"mix");
+        assert.equal(await evaluate("SaveManager.ensure().learning.counters.practice"),1);
+        assert.equal(await evaluate("SaveManager.ensure().learning.counters.review"),0);
+      }
+      await clickVisible("[data-modal-action=notebook]");
+    }
+    await evaluate("SaveManager.setSetting('teacherMode',false);NindaApp.showScreen('S1')");
+  });
+
   await test("notebook tabs, review planning, mini drills and mastery keep grades free of speed", async () => {
     await fresh("kyu4");
     await evaluate(`SaveManager.markPracticed('kyu5');SaveManager.update(s=>{s.keyStats.a={attempts:20,misses:1,sumLatency:1,recent:[]};s.confusions={'f>j':3};});LearningManager.open('today');`);
@@ -1179,7 +1218,7 @@ try {
     assert.ok(await evaluate("[...document.querySelectorAll('.library-work small')].some(el=>el.textContent.includes('うちきった'))"));
     await screenshot("literature-misuzu-library.png");
     await evaluate("NindaApp.showScreen('S6');");
-    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.27.0')"), true);
+    assert.equal(await evaluate("document.getElementById('versionLabel').textContent.endsWith('v1.28.0')"), true);
   });
 
   await test("advanced library and long excerpts fit both themes and widths; grade return has no speed DOM", async () => {

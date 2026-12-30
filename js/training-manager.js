@@ -73,12 +73,20 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     return items;
   }
 
-  function buildReviewItems(stage, focusKeys) {
-    const stages = CURRICULUM_DATA.stages.filter((item) => item.type === "kyu");
-    const keySet = new Set(stages.slice(0, stages.findIndex((item) => item.id === stage.id) + 1).flatMap((item) => item.newKeys));
+  function reviewPool(stage, keySet) {
+    if (stage.type === "nyumon") {
+      return { kind: "letter", pool: NYUMON_WORDS.sections[stage.id].filter(key => keySet.has(key)) };
+    }
     const ref = refByName(stage.wordsRef);
     const kind = stage.training[stage.training.length - 1].kind;
     const pool = (kind === "in" ? ref.in : kind === "sentence" ? ref.sentences : ref.words).filter((text) => InputEngine.isTypeable(text, keySet));
+    return { kind, pool };
+  }
+
+  function buildReviewItems(stage, focusKeys) {
+    const stages = CURRICULUM_DATA.stages.filter((item) => item.type === "kyu");
+    const keySet = new Set(stages.slice(0, stages.findIndex((item) => item.id === stage.id) + 1).flatMap((item) => item.newKeys));
+    const { pool, kind } = reviewPool(stage, keySet);
     const weak = focusKeys && focusKeys.length ? focusKeys.filter((key) => keySet.has(key))
       : MetricsEngine.weakKeys(SaveManager.ensure().keyStats, 5).filter((item) => keySet.has(item.key)).map((item) => item.key);
     return adaptiveItems(pool, weak,
@@ -983,6 +991,6 @@ const TrainingManager = globalThis.TrainingManager = (function () {
     displayHtml,
     openModal,
     closeModal,
-    buildReviewItems, adaptiveItems, checkpoint, itemTransitionMs: ITEM_TRANSITION_MS
+    reviewPool, buildReviewItems, adaptiveItems, checkpoint, itemTransitionMs: ITEM_TRANSITION_MS
   };
 })();
