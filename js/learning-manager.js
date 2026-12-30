@@ -121,12 +121,15 @@ const LearningManager = globalThis.LearningManager = (function () {
       label:current.label + (ready ? "のためし" : "のれんしゅう")};
   }
 
+  const mixCount = 10;
+
   function plan(save, day) {
     const reviews = CURRICULUM_DATA.stages.filter((item) => SaveManager.stageUnlocked(item.id, save) && (save.practicedStages.includes(item.id) || save.clearedStages.includes(item.id)));
     const due = reviews.filter((item) => !save.learning.reviews[item.id] || save.learning.reviews[item.id].due <= day)
       .sort((a, b) => (save.learning.reviews[a.id]?.due || "") .localeCompare(save.learning.reviews[b.id]?.due || ""))[0];
     const current = stage(save.unlockedStage);
-    return [due && { id: "review", stage: due, purpose: "review" }, { id: "practice", stage: current, purpose: "practice" }, { id: "mini", stage: current, purpose: "mini" }].filter(Boolean);
+    return [due && { id: "review", stage: due, purpose: "review" }, { id: "practice", stage: current, purpose: "practice" },
+      { id: "mix", stage: current, purpose: "mix" }, { id: "mini", stage: current, purpose: "mini" }].filter(Boolean);
   }
 
   function wordPool(id) {
@@ -157,21 +160,80 @@ const LearningManager = globalThis.LearningManager = (function () {
     return TrainingManager.sample(pool, drill.count);
   }
 
+  function mixItems(id, save, day) {
+    const keys = stageSets(id).keys;
+    const pools = new Map();
+    function poolFor(target) {
+      if (!pools.has(target.id)) {
+        const { pool, kind } = TrainingManager.reviewPool(target, keys);
+        pools.set(target.id, pool.filter(text =>
+          [...InputEngine.preferredRomaji(text)].every(key => keys.has(key))
+        ).map(text => ({ text, kind })));
+      }
+      return pools.get(target.id);
+    }
+
+    const current = poolFor(stage(id));
+    const items = [];
+    function choose(pool) {
+      const unused = pool.filter(item => !items.some(previous => previous.text === item.text));
+      return TrainingManager.sample(unused.length ? unused : pool, 1)[0];
+    }
+    // 上位から順に割り当て、候補が少ないときは同じキーもくり返す。
+    const weak = MetricsEngine.weakKeys(save.keyStats, Object.keys(save.keyStats).length)
+      .filter(item => keys.has(item.key)).slice(0, 4);
+    for (let i = 0; weak.length && i < 4; i++) {
+      const key = weak[i % weak.length].key;
+      const matches = current.filter(item => InputEngine.preferredRomaji(item.text).includes(key));
+      const prompt = choose(matches);
+      items.push({ ...(prompt || { text: key, kind: "letter" }), sourceType: "weak" });
+    }
+
+    const threshold = LEARNING_DATA.drills.find(drill => drill.id === "pair").minMisses;
+    const pairs = Object.entries(save.confusions)
+      .filter(([pair, n]) => n >= threshold && pair[0] !== pair[2] && keys.has(pair[0]) && keys.has(pair[2])
+        && /^[a-z.,-]>[a-z.,-]$/.test(pair))
+      .sort((a, b) => b[1] - a[1]);
+    if (pairs.length) {
+      for (const [pair] of pairs.slice(0, 2)) {
+        const prompts = drillItems(id, "pair", save, pair).slice(0, pairs.length === 1 ? 2 : 1);
+        items.push(...prompts.map(item => ({ ...item, sourceType: "pair" })));
+      }
+    }
+
+    const reviews = save.learning.reviews;
+    const due = CURRICULUM_DATA.stages.filter(target => reviews[target.id]?.due <= day
+        && SaveManager.stageUnlocked(target.id, save) && poolFor(target).length)
+      .sort((a, b) => reviews[a.id].due.localeCompare(reviews[b.id].due));
+    for (let i = 0; due.length && i < 4; i++) {
+      const target = due[i % due.length];
+      const prompt = choose(poolFor(target));
+      items.push({ ...prompt, sourceType: "due", reviewId: target.id });
+    }
+    while (items.length < mixCount) items.push({ ...choose(current), sourceType: "current" });
+    return TrainingManager.sample(items, mixCount);
+  }
+
   function runPractice(id, purpose, drillId, focus) {
     const target = stage(id);
     if (!target || !SaveManager.stageUnlocked(id)) return;
     let items;
-    if (purpose === "mini") items = drillItems(id, drillId, SaveManager.ensure(), focus && focus.pair);
+    const mix = purpose === "mix";
+    if (mix) items = mixItems(id, SaveManager.ensure(), SaveManager.day());
+    else if (purpose === "mini") items = drillItems(id, drillId, SaveManager.ensure(), focus && focus.pair);
     else if (target.type === "nyumon") {
       const letters = focus && focus.key && stageSets(id).keys.has(focus.key) ? [focus.key] : NYUMON_WORDS.sections[id];
       items = TrainingManager.sample(letters, LEARNING_DATA.review.count).map((text) => ({ text, kind: "letter" }));
     }
     else items = TrainingManager.buildReviewItems(target, focus && focus.key ? [focus.key] : null).slice(0, LEARNING_DATA.review.count);
     if (!items.length) return;
-    const label = purpose === "mini" ? LEARNING_DATA.drills.find((item) => item.id === drillId).label : purpose === "practice" ? UI_TEXT.learning.planNames.practice : UI_TEXT.learning.review;
+    const label = mix ? UI_TEXT.learning.planNames.mix : purpose === "mini" ? LEARNING_DATA.drills.find((item) => item.id === drillId).label : purpose === "practice" ? UI_TEXT.learning.planNames.practice : UI_TEXT.learning.review;
     NindaApp.closeMenuModal(false);
     NindaApp.showScreen("S2");
-    TrainingManager.startRunner({ screen: "S2", stageId: id, recordId: `${id}:${purpose}:${drillId || ""}`, title: `${target.label} ${label}`, items,
+    TrainingManager.startRunner({ screen: "S2",
+      // 複数の段を混ぜるため、通常の型の練習・復習としては記録しない。
+      stageId: mix ? "mix" : id, contentStageId: id, guideKeys: mix ? stageSets(id).keys : undefined,
+      recordId: `${id}:${purpose}:${drillId || ""}`, title: `${target.label} ${label}`, items,
       guideLevel: target.guideLevelTraining, mode: "training", purpose, retry() { runPractice(id, purpose, drillId, focus); },
       onComplete(summary) { AchievementManager.checkSession(summary); },
       resultContextAction: { id: "notebook", label: UI_TEXT.learning.back, run() { TrainingManager.stop(false); open("today"); } } });
@@ -208,7 +270,7 @@ const LearningManager = globalThis.LearningManager = (function () {
 
   function renderToday(mount, save) {
     const choices = plan(save, SaveManager.day());
-    mount.innerHTML = `<h2>${UI_TEXT.learning.today}</h2><div class="learning-list">${choices.map((item) => `<button type="button" class="learning-item" data-plan="${item.id}"><span class="learning-icon">${SVG_ICONS.scroll("stage")}</span><span><strong>${UI_TEXT.learning.planNames[item.id]}</strong><span>${esc(item.stage.label)} ${esc(item.stage.title)}</span><small>${item.id === "mini" ? UI_TEXT.learning.chooseDrill : `${LEARNING_DATA.review.count}${UI_TEXT.learning.questions}`}</small></span></button>`).join("")}</div>
+    mount.innerHTML = `<h2>${UI_TEXT.learning.today}</h2><div class="learning-list">${choices.map((item) => `<button type="button" class="learning-item" data-plan="${item.id}"><span class="learning-icon">${SVG_ICONS.scroll("stage")}</span><span><strong>${UI_TEXT.learning.planNames[item.id]}</strong><span>${esc(item.stage.label)} ${esc(item.stage.title)}</span><small>${item.id === "mix" ? `${UI_TEXT.learning.mixHint}　${mixCount}${UI_TEXT.learning.questions}` : item.id === "mini" ? UI_TEXT.learning.chooseDrill : `${LEARNING_DATA.review.count}${UI_TEXT.learning.questions}`}</small></span></button>`).join("")}</div>
       <p class="learning-note">${UI_TEXT.learning.noPenalty}</p>`;
     mount.querySelectorAll("[data-plan]").forEach((button) => button.addEventListener("click", () => {
       const choice = choices.find((item) => item.id === button.dataset.plan);
@@ -344,5 +406,5 @@ const LearningManager = globalThis.LearningManager = (function () {
     return weak ? { text: UI_TEXT.coach.key.replace("{key}", weak[0]), stageId: id, review: true, key: weak[0] } : { text: UI_TEXT.coach.calm };
   }
 
-  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, nextGoal, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
+  return { emptyState, normalizeState, applySession, stageSets, parseLesson, plan, nextGoal, mixItems, drillItems, readingEntries, open, render, runPractice, startLesson, advice };
 })();

@@ -1,4 +1,4 @@
-const APP_VERSION = "1.27.0";
+const APP_VERSION = "1.28.0";
 const TEACHER_PASSCODE = "2361";
 
 const UI_TEXT = globalThis.UI_TEXT = {
@@ -65,7 +65,8 @@ const UI_TEXT = globalThis.UI_TEXT = {
   growth: { title: "修行のあゆみ", empty: "修行をおえると、ここに記録がのこるよ。", date: "日", stage: "修行", accuracy: "正確率", rhythm: "気配", combo: "最大連撃", compare: "まえの自分とくらべる", points: "ポイント", improved: "よくなったキー" },
   learning: {
     title: "修行帳", today: "きょうの修行", tabs: { today: "きょう", mini: "小修行", missions: "任務", keys: "キー", reading: "読書", literature: "書庫", lessons: "課題", wardrobe: "身じたく", shared: "同じお題" },
-    planNames: { review: "ならった型を、もういちど", practice: "つづきの型を、たしかめる", mini: "にがてを、ひとつずつ" },
+    mixHint: "ここを もういちど",
+    planNames: { mix: "きょうのまぜ修行", review: "ならった型を、もういちど", practice: "つづきの型を、たしかめる", mini: "にがてを、ひとつずつ" },
     chooseDrill: "小修行をえらぶ", questions: "問", review: "おさらい", small: "小修行", back: "修行帳へ", accuracy: "正確率",
     noPenalty: "休んでも、手に入れた灯りは消えません。自分のペースで、つづけよう。",
     noPair: "とりちがえの記録は、まだありません。", notLearned: "このかなをならうと、ひらきます。",

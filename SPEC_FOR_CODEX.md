@@ -1,4 +1,4 @@
-# 忍打道 —NINDA DO— 現行統合仕様 v1.27.0
+# 忍打道 —NINDA DO— 現行統合仕様 v1.28.0
 
 正式名称は **忍打道 —NINDA DO—**（にんだどう）。ロゴ・タイトル・README・metaを統一する。
 発注者: Kou-no1。原仕様発注日: 2026-07-13。
@@ -331,3 +331,10 @@ mainへ意味単位コミット、push直前integrity。GitHub Pages main/(root)
 - 完走0回はガイド3、1回は2、2回以上は0で青い灯。ガイドを戻すとその回は通常色。途中終了で完走数は増えない。
 - nindaDoSaveV1 の v:1 に tomoshibi: {lit: {段ID: 完走数}, dark: [ガイドなし完走済み段ID]} のみ追加。旧データは空で補完。ファイルバックアップ・復元に含む。
 - TrainingManager の差分保存から keyStats と confusions を更新。session_end・applySession・報酬処理を通さず、試し・任務・復習・ベスト・累計は不変。先生モードは無記録。
+
+### Phase 4（v1.28.0）きょうのまぜ修行
+
+- 修行帳の「きょうの修行」に「ここを もういちど」と10問を表示。plan が選ぶ現在の段（unlockedStage）のガイドを固定し、runPractice で開始する。
+- mixItems は既習キーに絞った MetricsEngine.weakKeys 上位から4問、2回以上の取り違え上位から drillItems で2問、期日が今日以前の解放済みの段から古い順に交代で4問を選ぶ。キーに合うお題がなければそのキーを単独で出す。
+- 不足分は今の段で補い、全体を混ぜる。通常のおさらいと reviewPool を共有し、入力可能性と表示用ローマ字を確認する。出題元は保存しない。
+- 既存の練習記録に stageId と purpose が mix の回として記録。特定の段の練習済み判定や復習期限は更新しない。先生モードでは無記録。
